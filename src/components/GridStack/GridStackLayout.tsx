@@ -30,6 +30,7 @@ import {
 import {DashKitEngine} from './engine';
 import {
     GridStackWidthError,
+    fitWidgetHorizontally,
     getGridGeometry,
     getGridStackLayoutRects,
     visibleGeometry,
@@ -649,11 +650,18 @@ class GridStackCanvas extends React.PureComponent {
                       record,
                   )
                 : entry;
+        const {x, w} =
+            container ||
+            entry.containerId ||
+            id === TEMPORARY_ITEM_ID ||
+            this.context.temporaryLayout
+                ? entry
+                : fitWidgetHorizontally(entry, record.geometry.cols);
         const node = {
             id,
-            x: entry.x,
+            x,
             y: entry.y,
-            w: entry.w,
+            w,
             h: entry.h,
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.

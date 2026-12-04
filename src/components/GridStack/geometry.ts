@@ -27,6 +27,12 @@ export function visibleGeometry(
     };
 }
 
+// Match the legacy layout by shifting the widget before reducing its width.
+export function fitWidgetHorizontally({x, w}: Pick<ConfigLayout, 'x' | 'w'>, cols: number) {
+    const width = Math.min(w, cols);
+    return {x: Math.min(x, cols - width), w: width};
+}
+
 export function getContainerMaxRows(container: ResolvedContainer, parent: ReactGridLayoutProps) {
     const height =
         visibleGeometry(container, getGridGeometry(0, parent)).height -
@@ -150,7 +156,10 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
         if (!grid) {
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);
         }
-        const rect = visibleGeometry(entry, grid.geometry);
+        const layout = entry.containerId
+            ? entry
+            : {...entry, ...fitWidgetHorizontally(entry, grid.geometry.cols)};
+        const rect = visibleGeometry(layout, grid.geometry);
         checkExtent(entry.i, rect, grid);
         result[entry.i] = {
             x: grid.x + rect.left,
