@@ -48,22 +48,30 @@ export function prepareUnifiedLayout(config: GridStackConfig): PreparedLayout | 
     const containers: GridStackContainer[] = [];
     const seen = new Set<string>();
     for (const entry of config.layout) {
-        const {i, subGrid, ...position} = entry;
+        const {i, subGrid, parent: rootZone, containerId, ...position} = entry;
         if (seen.has(i)) {
             throw new Error(`Duplicate layout row ${i}`);
         }
         seen.add(i);
-        if (entry.containerId && entry.parent !== undefined) {
+        if (containerId && rootZone !== undefined) {
             throw new Error(`A nested row cannot also specify a root zone: ${i}`);
         }
-        const parent = entry.containerId ? rootOf(entry.containerId) : entry.parent;
+        const parent = containerId ? rootOf(containerId) : rootZone;
         if (subGrid) {
             rootOf(i);
             const grid =
                 subGrid.grid.cols === 'auto'
                     ? {...subGrid.grid, cols: Math.max(1, Math.round(entry.w))}
                     : {...subGrid.grid, cols: subGrid.grid.cols};
-            containers.push({id: i, ...position, parent, ...subGrid, grid});
+            // Match native snapshots so a controlled acknowledgment keeps the current grid revision.
+            containers.push({
+                id: i,
+                ...position,
+                ...(parent ? {parent} : {}),
+                ...(containerId === undefined ? {} : {containerId}),
+                ...subGrid,
+                grid,
+            });
         } else {
             layout.push(parent === entry.parent ? entry : {...entry, parent});
         }
