@@ -650,6 +650,7 @@ class GridStackCanvas extends React.PureComponent {
                       record,
                   )
                 : entry;
+
         const {x, w} =
             container ||
             entry.containerId ||
