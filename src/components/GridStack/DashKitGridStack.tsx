@@ -16,6 +16,7 @@ import {getEngineMode, getGridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
 import type {DashKitGridStackProps} from './types';
+import {prepareUnifiedLayout} from './unified-layout-prototype';
 
 const GridStackView = withContext(GridStackLayout, gridStackLayoutAdapter);
 
@@ -227,13 +228,26 @@ export class DashKitGridStack extends DashKitBase {
     declare props: DashKitGridStackProps & typeof DashKitBase.defaultProps;
 
     render() {
-        validateConfig(this.props.config, this.props.groups);
+        const unified = prepareUnifiedLayout(this.props.config);
+        const config = unified?.internal ?? this.props.config;
+        validateConfig(config, this.props.groups);
         const content = (
             <GridStackView
                 {...this.props}
                 registerManager={registerManager}
                 forwardedMetaRef={this.metaRef}
-                emitDashKitEvent={this[_emitSymbol]}
+                config={config}
+                onChange={
+                    unified
+                        ? (data) =>
+                              this.props.onChange({...data, config: unified.restore(data.config)})
+                        : this.props.onChange
+                }
+                emitDashKitEvent={
+                    unified
+                        ? (name, event) => this[_emitSymbol](name, unified.restoreEvent(event))
+                        : this[_emitSymbol]
+                }
             />
         );
         return !this.context && this.props.groups ? (
