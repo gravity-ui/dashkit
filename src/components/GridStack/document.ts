@@ -31,12 +31,18 @@ function validateIds(ids: string[]) {
     }
 }
 
+export const hasNestedLayout = (layout: ConfigLayout[]) =>
+    layout.some(({containerId, subGrid}) => containerId !== undefined || subGrid !== undefined);
+
 export function validateConfig(config: Config, groups?: DashKitGroup[]) {
     if (!Array.isArray(config.items) || !Array.isArray(config.layout)) {
         fail('config items and layout must be arrays');
     }
 
-    if ('containers' in config || 'layoutVersion' in config) {
+    if (
+        ('containers' in config && config.containers !== undefined) ||
+        ('layoutVersion' in config && config.layoutVersion !== undefined)
+    ) {
         fail('nested documents must describe groups with subGrid in layout');
     }
 
@@ -127,15 +133,22 @@ export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) 
     return resolveLayout(layout);
 }
 
-export function applyLayoutSnapshot(
+export function applyLayoutUpdate(
     layout: ConfigLayout[],
-    snapshot: ConfigLayout[],
+    update: ConfigLayout[],
+    replaceRows: boolean,
     groups?: DashKitGroup[],
 ) {
-    validateLayoutRows(snapshot, groups);
+    validateLayoutRows(update, groups);
 
-    const byId = new Map(snapshot.map((row) => [row.i, row]));
-    return layout.map((row) => byId.get(row.i) ?? row);
+    const byId = new Map(update.map((row) => [row.i, row]));
+    return layout.map((row) => {
+        const updated = byId.get(row.i);
+        if (!updated) {
+            return row;
+        }
+        return replaceRows ? updated : {...row, ...updated};
+    });
 }
 
 export function validateGrid(props: ReactGridLayoutProps) {

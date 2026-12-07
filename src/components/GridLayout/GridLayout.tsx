@@ -13,6 +13,13 @@ import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout, DraggedOverItem} from '../../shared';
 import {resolveLayoutGroup} from '../../utils';
 import GridItem from '../GridItem/GridItem';
+import {
+    hasNestedLayout,
+    projectLayoutRow,
+    resolveLayout,
+    validateLayout,
+} from '../GridStack/document';
+import {getGridProperties, validateNestedLayout} from '../GridStack/grid-properties';
 
 import {GroupLayout} from './GroupLayout';
 import type {
@@ -26,6 +33,8 @@ import type {
     ReloadItemsOptions,
 } from './types';
 import {getEventPosition} from './utils';
+
+const getLayoutOwner = (item: ConfigLayout) => item.containerId || resolveLayoutGroup(item);
 
 const hasPluginId = (value: PluginRef): value is {props: {id: string}} => {
     return (
@@ -44,12 +53,13 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     context!: DashKitContextValue;
 
     private _pluginsRefs = new Map<string, PluginRef>();
+    private nestedDocument?: {layout: ConfigLayout[]; value?: ReturnType<typeof resolveLayout>};
 
     private _memoForwardedPluginRef = new Map<string, (pluginRef: PluginRef) => void>();
-    private _memoGroupsProps: Record<string, Partial<ReactGridLayoutProps>> = {};
-    private _memoGroupsLayouts: Record<string, MemoGroupLayout> = {};
-    private _memoCallbacksForGroups: Record<string, GroupCallbacks> = {};
-    private _memoGroupsItems: Record<string, ConfigItem[]> = {};
+    private _memoGroupsProps: Record<string, Partial<ReactGridLayoutProps>> = Object.create(null);
+    private _memoGroupsLayouts: Record<string, MemoGroupLayout> = Object.create(null);
+    private _memoCallbacksForGroups: Record<string, GroupCallbacks> = Object.create(null);
+    private _memoGroupsItems: Record<string, ConfigItem[]> = Object.create(null);
 
     private _sharedDragRef: React.MutableRefObject<{
         isDragging: boolean;
@@ -71,6 +81,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     constructor(props: GridLayoutProps, context: DashKitContextValue) {
         super(props, context);
         this.state = {
+            layoutRestoreRevision: 0,
             isDragging: false,
             isDraggedOut: false,
             isPageHidden: false,
@@ -284,20 +295,14 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         );
 
         const newItemsLayoutById = newLayout.reduce<Record<string, ConfigLayout>>((memo, item) => {
-            const parent = itemsByGroup[item.i]?.parent;
-            memo[item.i] = {...item};
-
-            if (parent) {
-                memo[item.i].parent = parent;
-            }
+            const saved = itemsByGroup[item.i];
+            memo[item.i] = saved ? {...saved, ...item} : {...item};
             return memo;
         }, {});
 
         return renderLayout.map((currentItem) => {
-            const itemParent = resolveLayoutGroup(itemsByGroup[currentItem.i]);
-
-            if (itemParent === group) {
-                return newItemsLayoutById[currentItem.i];
+            if (getLayoutOwner(currentItem) === group) {
+                return newItemsLayoutById[currentItem.i] ?? currentItem;
             }
 
             return currentItem;
@@ -350,6 +355,24 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         e: MouseEvent,
         element: HTMLElement,
     ): ManipulationCallbackArgs {
+        const document = this.getNestedDocument(this.getActiveLayout());
+        if (document) {
+            const root = document.containers.find(({id}) => id === group);
+            const savedById = new Map(this.context.layout.map((entry) => [entry.i, entry]));
+            const project = (entry: ConfigLayout) =>
+                this.placeInGroup({...savedById.get(entry.i), ...entry}, entry, group);
+
+            return {
+                group: root ? root.parent || DEFAULT_GROUP : group,
+                layout: layout.map(project),
+                oldItem: project(oldItem),
+                newItem: project(newItem),
+                placeholder: placeholder && project(placeholder),
+                e,
+                element,
+            };
+        }
+
         return {
             group,
             layout,
@@ -640,7 +663,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     }
 
     _onStop = (group: string, newLayout: ConfigLayout[]) => {
-        const {layoutChange, onDrop, temporaryLayout} = this.context;
+        const {onDrop, temporaryLayout} = this.context;
         const {draggedOverGroup, currentDraggingElement} = this.state;
 
         if (
@@ -668,13 +691,12 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 onDrop(groupedLayout, temporaryItem);
             }
         } else {
-            layoutChange(groupedLayout);
+            this.saveLayout(groupedLayout);
         }
     };
 
     _onSharedDrop = (targetGroup: string, newLayout: ConfigLayout[], tempItem: ConfigLayout) => {
         const {currentDraggingElement} = this.state;
-        const {layoutChange} = this.context;
 
         if (!currentDraggingElement) {
             return;
@@ -685,15 +707,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         const groupedLayout = this.mergeGroupsLayout(targetGroup, newLayout, tempItem).map(
             (item) => {
                 if (item.i === sourceLayoutItem.i) {
-                    const copy = {...tempItem};
-
-                    delete copy.parent;
-                    if (targetGroup !== DEFAULT_GROUP) {
-                        copy.parent = targetGroup;
-                    }
-                    copy.i = sourceLayoutItem.i;
-
-                    return copy;
+                    return this.placeInGroup(sourceLayoutItem, tempItem, targetGroup);
                 }
 
                 return item;
@@ -708,7 +722,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         });
 
         // TODO temporaryLayout
-        layoutChange(groupedLayout);
+        this.saveLayout(groupedLayout);
     };
 
     _onExternalDrop = (
@@ -719,15 +733,12 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     ) => {
         const {onDrop} = this.context;
 
-        if (group !== DEFAULT_GROUP) {
-            item.parent = group;
-        }
-
-        const groupedLayout = this.mergeGroupsLayout(group, newLayout, item);
+        const placed = this.placeInGroup(item, item, group);
+        const groupedLayout = this.mergeGroupsLayout(group, newLayout, placed);
         this._sharedDragRef.current = {isDragging: false, sourceGroup: null};
         this.setState({isDragging: false});
 
-        onDrop?.(groupedLayout, item, e);
+        onDrop?.(groupedLayout, placed, e);
     };
 
     _onDrop = (
@@ -765,8 +776,22 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         }
 
         const {properties, layout} = this.getLayoutAndPropsByGroup(group);
+        const resolved = this.getNestedDocument(this.getActiveLayout());
+        const destination = resolved?.containers.find(({id}) => id === group);
+        const root = destination ? destination.parent || DEFAULT_GROUP : group;
 
         if (currentDraggingElement) {
+            const source = resolved?.rows.find(({i}) => i === currentDraggingElement.layoutItem.i);
+            if (source?.subGrid && destination) {
+                let parent: string | undefined = destination.id;
+                while (parent) {
+                    if (parent === source.i) {
+                        return false;
+                    }
+                    const owner: string = parent;
+                    parent = resolved?.containers.find(({id}) => id === owner)?.containerId;
+                }
+            }
             const {h, w, i} = currentDraggingElement.layoutItem;
             const {type} = currentDraggingElement.item;
             const sharedItem: DraggedOverItem = {
@@ -774,14 +799,31 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 w,
                 i,
                 type,
-                parent: currentDraggingElement.group,
+                parent: source ? source.parent || DEFAULT_GROUP : currentDraggingElement.group,
+                ...(source?.containerId && {containerId: source.containerId}),
             };
 
-            return onDropDragOver(e, group, properties, layout, sharedItem);
+            return onDropDragOver(
+                e,
+                root,
+                properties,
+                layout,
+                sharedItem,
+                undefined,
+                destination?.id,
+            );
         }
 
         if (dragOverPlugin) {
-            return onDropDragOver(e, group, properties, layout);
+            return onDropDragOver(
+                e,
+                root,
+                properties,
+                layout,
+                undefined,
+                undefined,
+                destination?.id,
+            );
         }
 
         return false;
@@ -796,10 +838,15 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         this._groupResetRegistryRef.current.forEach((reset) => reset());
     }
 
-    renderTemporaryPlaceholder(gridLayout: Partial<ReactGridLayoutProps>) {
+    renderTemporaryPlaceholder(group: string, gridLayout: Partial<ReactGridLayoutProps>) {
         const {temporaryLayout, noOverlay, draggableHandleClassName} = this.context;
 
         if (!temporaryLayout || !temporaryLayout.dragProps) {
+            return null;
+        }
+
+        const pending = temporaryLayout.data.at(-1);
+        if (pending && hasNestedLayout(temporaryLayout.data) && getLayoutOwner(pending) !== group) {
             return null;
         }
 
@@ -829,6 +876,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         renderLayout: ConfigLayout[],
         renderItems: ConfigItem[],
         groupGridProperties?: (props: ReactGridLayoutProps) => ReactGridLayoutProps,
+        groupContents?: ReadonlyMap<string, React.ReactNode>,
     ) {
         const {registerManager} = this.context;
         const {currentDraggingElement, draggedOverGroup, isDragging, isDraggedOut} = this.state;
@@ -871,11 +919,13 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 key={`group_${group}`}
                 group={group}
                 renderItems={renderItems}
+                groupContents={groupContents}
+                layoutRestoreRevision={this.state.layoutRestoreRevision}
                 properties={stableProperties}
                 compactType={compactType}
                 callbacks={callbacks}
                 layout={layout}
-                temporaryPlaceholder={this.renderTemporaryPlaceholder(stableProperties)}
+                temporaryPlaceholder={this.renderTemporaryPlaceholder(group, stableProperties)}
                 dragStateRef={this._sharedDragRef}
                 sharedDragPositionRef={this._sharedDragPositionRef}
                 groupResetRegistryRef={this._groupResetRegistryRef}
@@ -894,25 +944,24 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
         const defaultRenderLayout: ConfigLayout[] = [];
         const defaultRenderItems: ConfigItem[] = [];
-        const layoutMap: Record<string, string> = {};
+        const layoutMap: Record<string, string> = Object.create(null);
 
-        const groupedLayout = this.getActiveLayout().reduce<Record<string, ConfigLayout[]>>(
-            (memo, item) => {
-                if (item.parent) {
-                    if (!memo[item.parent]) {
-                        memo[item.parent] = [];
-                    }
-
-                    memo[item.parent].push(item);
-                    layoutMap[item.i] = item.parent;
-                } else {
-                    defaultRenderLayout.push(item);
+        const activeLayout = this.getActiveLayout();
+        const groupedLayout = activeLayout.reduce<Record<string, ConfigLayout[]>>((memo, item) => {
+            const owner = item.containerId || item.parent;
+            if (owner) {
+                if (!memo[owner]) {
+                    memo[owner] = [];
                 }
 
-                return memo;
-            },
-            {},
-        );
+                memo[owner].push(item);
+                layoutMap[item.i] = owner;
+            } else {
+                defaultRenderLayout.push(item);
+            }
+
+            return memo;
+        }, Object.create(null));
 
         const itemsByGroup = this.context.configItems.reduce<Record<string, ConfigItem[]>>(
             (memo, item) => {
@@ -928,8 +977,63 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
                 return memo;
             },
-            {},
+            Object.create(null),
         );
+
+        const document = this.getNestedDocument(activeLayout);
+        const groupContents = document && new Map<string, React.ReactNode>();
+        if (document && groupContents) {
+            const containers = new Map(
+                document.containers.map((container) => [container.id, container]),
+            );
+            const createContent = (id: string): React.ReactNode => {
+                const known = groupContents.get(id);
+                if (known) {
+                    return known;
+                }
+                const container = containers.get(id);
+                if (!container) {
+                    return undefined;
+                }
+                const layout = groupedLayout[id] || [];
+                const children = new Map<string, React.ReactNode>();
+                for (const row of layout) {
+                    if (row.subGrid) {
+                        children.set(row.i, createContent(row.i));
+                    }
+                }
+                const properties = getGridProperties(
+                    `container:${id}`,
+                    this.context.registerManager.gridLayout,
+                    groups,
+                    document.containers,
+                );
+                const content = (
+                    <div
+                        className="dashkit-rgl-subgrid"
+                        style={{padding: container.padding.map((side) => `${side}px`).join(' ')}}
+                    >
+                        {this.renderGroup(
+                            id,
+                            layout,
+                            itemsByGroup[id] || [],
+                            () => ({
+                                ...properties,
+                                isDraggable: properties.isDraggable ?? editMode,
+                                isResizable: properties.isResizable ?? editMode,
+                                style: {height: '100%'},
+                            }),
+                            children,
+                        )}
+                    </div>
+                );
+                groupContents.set(id, content);
+                return content;
+            };
+            for (const {id} of document.containers) {
+                createContent(id);
+            }
+        }
 
         if (groups) {
             return groups.map((group) => {
@@ -946,15 +1050,29 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 }
 
                 const stableItems = this.getMemoGroupItems(id, items);
-                const element = this.renderGroup(id, layout, stableItems, group.gridProperties);
+                const element = this.renderGroup(
+                    id,
+                    layout,
+                    stableItems,
+                    group.gridProperties,
+                    groupContents,
+                );
 
                 if (group.render) {
+                    const zoneLayout = document
+                        ? activeLayout.filter(
+                              (_, index) => (document.rows[index].parent || DEFAULT_GROUP) === id,
+                          )
+                        : layout;
+                    const zoneIds = document && new Set(zoneLayout.map(({i}) => i));
                     const groupContext = {
                         isMobile: false,
                         config,
                         editMode,
-                        items,
-                        layout,
+                        items: zoneIds
+                            ? this.context.configItems.filter((item) => zoneIds.has(item.id))
+                            : items,
+                        layout: zoneLayout,
                         context,
                     };
                     return group.render(id, element, groupContext);
@@ -964,7 +1082,52 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             });
         } else {
             const stableDefaultItems = this.getMemoGroupItems(DEFAULT_GROUP, defaultRenderItems);
-            return this.renderGroup(DEFAULT_GROUP, defaultRenderLayout, stableDefaultItems);
+            return this.renderGroup(
+                DEFAULT_GROUP,
+                defaultRenderLayout,
+                stableDefaultItems,
+                undefined,
+                groupContents,
+            );
         }
+    }
+    private getNestedDocument(layout: ConfigLayout[]) {
+        if (this.nestedDocument?.layout !== layout) {
+            this.nestedDocument = {
+                layout,
+                value: hasNestedLayout(layout) ? resolveLayout(layout) : undefined,
+            };
+        }
+        return this.nestedDocument.value;
+    }
+
+    private saveLayout(layout: ConfigLayout[]) {
+        const {groups, registerManager, layoutChange} = this.context;
+        if (hasNestedLayout(layout)) {
+            try {
+                const document = validateLayout(layout, groups);
+                validateNestedLayout(document, registerManager.gridLayout, groups);
+            } catch {
+                // Restore every owner affected by a rejected native gesture.
+                this.setState(({layoutRestoreRevision}) => ({
+                    layoutRestoreRevision: layoutRestoreRevision + 1,
+                }));
+                return;
+            }
+        }
+        layoutChange(layout);
+    }
+
+    private placeInGroup(saved: ConfigLayout, geometry: ConfigLayout, group: string) {
+        const {x, y, w, h} = geometry;
+        const isContainer = this.context.layout.some(({i, subGrid}) => i === group && subGrid);
+        return projectLayoutRow(saved, {
+            x,
+            y,
+            w,
+            h,
+            ...(isContainer ? {containerId: group} : {parent: group}),
+            ...(group === DEFAULT_GROUP && {parent: undefined}),
+        });
     }
 }

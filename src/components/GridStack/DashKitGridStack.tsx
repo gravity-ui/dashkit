@@ -12,7 +12,7 @@ import {DashKitDnDWrapper} from '../DashKitDnDWrapper/DashKitDnDWrapper';
 
 import {GridStackLayout} from './GridStackLayout';
 import {
-    applyLayoutSnapshot,
+    applyLayoutUpdate,
     getGridKey,
     resolveLayout,
     validateConfig,
@@ -20,7 +20,7 @@ import {
     validateLayout,
 } from './document';
 import {DashKitEngine} from './engine';
-import {getEngineMode, getGridProperties} from './grid-properties';
+import {getEngineMode, getGridProperties, validateNestedLayout} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
 
@@ -38,11 +38,12 @@ export class DashKitGridStack extends DashKitBase {
     }) {
         const rows = newLayoutItem ? [...layout, newLayoutItem] : layout;
 
-        const {widgets, containers} = validateLayout(rows, groups);
+        const document = validateLayout(rows, groups);
+        const {widgets, containers} = document;
         const keys = new Set(widgets.map(getGridKey));
         const reflowed = new Map<string, Pick<ConfigLayout, 'x' | 'y' | 'w' | 'h'>>();
 
-        this.validateNestedLayout(rows, groups);
+        validateNestedLayout(document, registerManager.gridLayout, groups);
         keys.forEach((key) => {
             const props = getGridProperties(key, registerManager.gridLayout, groups, containers);
             validateGrid(props);
@@ -85,7 +86,7 @@ export class DashKitGridStack extends DashKitBase {
         });
         const result = rows.map((entry) => ({...entry, ...reflowed.get(entry.i)}));
 
-        this.validateNestedLayout(result, groups);
+        validateNestedLayout(resolveLayout(result), registerManager.gridLayout, groups);
         return result;
     }
 
@@ -99,7 +100,7 @@ export class DashKitGridStack extends DashKitBase {
         item: SetConfigItem;
         namespace?: string;
         config: Config;
-        options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'>;
+        options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'> & {replaceLayoutRows?: boolean};
         groups?: DashKitGroup[];
     }): Config {
         const document = validateConfig(config, groups);
@@ -113,15 +114,21 @@ export class DashKitGridStack extends DashKitBase {
                     excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
                 },
             });
-            validateConfig(result, groups);
-            this.validateNestedLayout(result.layout, groups);
+            validateNestedLayout(
+                validateConfig(result, groups),
+                registerManager.gridLayout,
+                groups,
+            );
             return result;
         }
-        const {updateLayout, ...addOptions} = options;
+        const {updateLayout, replaceLayoutRows = false, ...addOptions} = options;
         const layoutConfig = updateLayout
-            ? {...config, layout: applyLayoutSnapshot(config.layout, updateLayout, groups)}
+            ? {
+                  ...config,
+                  layout: applyLayoutUpdate(config.layout, updateLayout, replaceLayoutRows, groups),
+              }
             : config;
-        const {rows, containers} = updateLayout ? resolveLayout(layoutConfig.layout) : document;
+        const {rows, containers} = updateLayout ? validateConfig(layoutConfig, groups) : document;
         const inputLayout = 'layout' in item ? item.layout : undefined;
         const defaults = inputLayout?.subGrid
             ? {x: 0, y: NaN, w: NaN, h: NaN}
@@ -182,8 +189,7 @@ export class DashKitGridStack extends DashKitBase {
                   }),
               }
             : next;
-        validateConfig(result, groups);
-        this.validateNestedLayout(result.layout, groups);
+        validateNestedLayout(validateConfig(result, groups), registerManager.gridLayout, groups);
         return result;
     }
 
@@ -207,27 +213,6 @@ export class DashKitGridStack extends DashKitBase {
         }
 
         return UpdateManager.removeItem(options);
-    }
-
-    private static validateNestedLayout(layout: Config['layout'], groups?: DashKitGroup[]) {
-        const {rows, containers} = resolveLayout(layout);
-
-        rows.filter((entry) => entry.containerId).forEach((entry) => {
-            const props = getGridProperties(
-                getGridKey(entry),
-                registerManager.gridLayout,
-                groups,
-                containers,
-            );
-            if (
-                entry.y + entry.h > requireValue(props.maxRows, 'props.maxRows') + 1e-7 ||
-                entry.x + entry.w > requireValue(props.cols, 'props.cols')
-            ) {
-                throw new Error(
-                    `DashKitGridStack: child "${entry.i}" exceeds its container content bounds`,
-                );
-            }
-        });
     }
 
     render() {

@@ -245,3 +245,13 @@ $handle-list: (
         }
     }
 }
+
+.dashkit-rgl-subgrid {
+    box-sizing: border-box;
+    height: 100%;
+}
+
+[data-dashkit-rgl-group] > .dashkit-grid-item__item {
+    opacity: 1;
+    pointer-events: auto;
+}
