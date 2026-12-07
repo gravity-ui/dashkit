@@ -162,11 +162,11 @@ function getAllowableChangedParams(
             const tabId = resolveItemInnerId({item, itemsStateAndParams});
             tab = item.data.tabs.find(({id}) => id === tabId);
         }
-        // SAFETY: A tab supplies its own parameter keys and values as StringParams.
+        // The tab supplies allowed keys. Values come from the update, which can contain grouped parameters.
         allowedParams = pick(stateParamsConf, Object.keys(tab?.params || {})) as StringParams;
     } else {
         const paramsConf = isGroupParamsApply ? stateParamsConf?.[item.id] : stateParamsConf;
-        // SAFETY: Group entries select the item's parameter dictionary before picking defaults.
+        // Defaults supply allowed keys. Values can still be grouped if no child dictionary was selected.
         allowedParams = pick(paramsConf, Object.keys(item.defaults || {})) as StringParams;
     }
 
@@ -763,12 +763,9 @@ export class UpdateManager {
                 config,
                 itemsStateAndParams,
             });
-            // SAFETY: initiatorId names a configured widget, not the reserved META_KEY entry.
-            let commandUpdateParams: string = (itemsStateAndParams as ItemsStateAndParamsBase)[
-                initiatorId
-            ]?.params
-                ? '$merge'
-                : '$set';
+            const entries: Record<string, ItemStateAndParams & Partial<StateAndParamsMetaData>> =
+                itemsStateAndParams;
+            let commandUpdateParams: string = entries[initiatorId]?.params ? '$merge' : '$set';
             if (isTabSwitched || action === 'setParams') {
                 commandUpdateParams = '$set';
             }

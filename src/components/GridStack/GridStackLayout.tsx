@@ -72,6 +72,11 @@ interface Gesture {
     height: number;
     cancelled?: boolean;
 }
+
+// Adopted HTML elements can keep the prototype of the window where they were created.
+const isHtmlElement = (element: Element | null): element is HTMLElement =>
+    element?.namespaceURI === 'http://www.w3.org/1999/xhtml';
+
 const position = (id: string, node: Pick<GridStackNode, 'x' | 'y' | 'w' | 'h'>): ConfigLayout => ({
     i: id,
     x: requireValue(node.x, 'node.x'),
@@ -496,7 +501,7 @@ class GridStackCanvas extends React.PureComponent {
             engineClass: DashKitEngine,
             alwaysShowResizeHandle: true,
             maxRow: Number.isFinite(properties.maxRows) ? properties.maxRows : undefined,
-            acceptWidgets: (el) => el instanceof HTMLElement && this.accept(key, el),
+            acceptWidgets: (el) => isHtmlElement(el) && this.accept(key, el),
             subGridDynamic: false,
             draggable: {
                 handle: this.context.draggableHandleClassName
@@ -599,9 +604,12 @@ class GridStackCanvas extends React.PureComponent {
         if (container) {
             // Descendant handles and widget bodies must never start an ancestor drag.
             const ownSurface = (event: Event) => {
+                const {target} = event;
                 if (
-                    !(event.target instanceof Element) ||
-                    event.target.closest('.grid-stack-item') !== el
+                    !target ||
+                    !('closest' in target) ||
+                    !isFunction(target.closest) ||
+                    target.closest('.grid-stack-item') !== el
                 ) {
                     event.stopImmediatePropagation();
                 }
@@ -786,7 +794,7 @@ class GridStackCanvas extends React.PureComponent {
             this.roots.forEach((wrapper, key) => {
                 if (!this.grids.has(key)) {
                     const root = wrapper.firstElementChild;
-                    if (!(root instanceof HTMLElement)) {
+                    if (!isHtmlElement(root)) {
                         throw new Error('DashKitGridStack: missing native root element');
                     }
                     this.createGrid(key, wrapper, root);
@@ -1635,12 +1643,13 @@ class GridStackCanvas extends React.PureComponent {
         }
     };
     private paletteLeave = (event: DragEvent) => {
-        const root = event.currentTarget;
-        if (!(root instanceof HTMLElement)) {
+        const record = [...this.grids.values()].find(({root}) => root === event.currentTarget);
+        if (!record) {
             return;
         }
+        const {root} = record;
         // WebKit can emit a null relatedTarget when the preview appears beneath the pointer.
-        const over = document.elementFromPoint(event.clientX, event.clientY);
+        const over = root.ownerDocument.elementFromPoint(event.clientX, event.clientY);
         if (!over || !root.contains(over)) {
             this.clearPreview();
         }

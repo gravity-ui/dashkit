@@ -12,6 +12,7 @@ import {
     ItemsStateAndParams,
     ItemsStateAndParamsBase,
     PluginBase,
+    StateAndParamsMetaData,
     StringParams,
 } from '../types';
 
@@ -43,6 +44,7 @@ export interface GetItemsParamsArg {
 }
 
 type GetItemsParamsReturn = Record<string, StringParams | Record<string, StringParams>>;
+type StateEntries = Record<string, ItemStateAndParams & Partial<StateAndParamsMetaData>>;
 
 const getParamsFromStateAndParams = ({
     itemsStateAndParams,
@@ -59,12 +61,15 @@ const getParamsFromStateAndParams = ({
         return {};
     }
 
-    // SAFETY: widgetId names a configured widget. The metadata entry is keyed by META_KEY.
-    const stateAndParams = itemsStateAndParams as ItemsStateAndParamsBase;
-    const params = stateAndParams[widgetId].params;
-    const itemParams = Object.assign({}, parentItemId ? params?.[item.id] : params);
-
-    return itemParams;
+    const stateAndParams: StateEntries = itemsStateAndParams;
+    if (parentItemId) {
+        // An existing group state entry without a params dictionary historically throws here.
+        return Object.assign(
+            {},
+            (stateAndParams[widgetId].params as Record<string, StringParams>)[item.id],
+        );
+    }
+    return Object.assign({}, stateAndParams[widgetId].params);
 };
 
 function getItemParams({
@@ -283,9 +288,9 @@ export function getItemsState({
     itemsStateAndParams: ItemsStateAndParams;
 }) {
     const configItems = getAllConfigItems(config);
+    const entries: StateEntries = itemsStateAndParams;
     return configItems.reduce((acc: Record<string, ItemState>, {id}) => {
-        // SAFETY: The configured item IDs cannot identify the reserved META_KEY entry.
-        acc[id] = (itemsStateAndParams as ItemsStateAndParamsBase)?.[id]?.state || {};
+        acc[id] = entries?.[id]?.state || {};
         return acc;
     }, {});
 }
