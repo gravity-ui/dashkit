@@ -4,7 +4,7 @@ import {DEFAULT_NAMESPACE} from '../../constants/common';
 import {withContext} from '../../hocs/withContext';
 import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
 import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
-import type {AddConfigItem, AddNewItemOptions, DashKitGroup, SetConfigItem} from '../../typings';
+import type {AddNewItemOptions, DashKitGroup, SetConfigItem} from '../../typings';
 import {UpdateManager} from '../../utils/update-manager';
 import {DashKitBase, _emitSymbol} from '../DashKit/DashKitBase';
 import {registerManager} from '../DashKit/registration';
@@ -122,11 +122,11 @@ export class DashKitGridStack extends DashKitBase {
             ? {...config, layout: applyLayoutSnapshot(config.layout, updateLayout, groups)}
             : config;
         const {rows, containers} = updateLayout ? resolveLayout(layoutConfig.layout) : document;
-        const addition = item as AddConfigItem;
-        const defaults = addition.layout?.subGrid
+        const inputLayout = 'layout' in item ? item.layout : undefined;
+        const defaults = inputLayout?.subGrid
             ? {x: 0, y: NaN, w: NaN, h: NaN}
             : registerManager.getItem(item.type).defaultLayout;
-        const layout = {...defaults, ...addition.layout};
+        const layout = {...defaults, ...inputLayout};
 
         const props = getGridProperties(
             getGridKey(layout),
@@ -156,7 +156,7 @@ export class DashKitGridStack extends DashKitBase {
             layout.w = Math.min(layout.w, available);
             layout.y = 0;
         }
-        const {layout: _layout, ...newItem} = addition;
+        const {id: _id, layout: _layout, ...newItem} = {...item, layout: inputLayout};
         const next = UpdateManager.addItem({
             item: newItem,
             namespace,

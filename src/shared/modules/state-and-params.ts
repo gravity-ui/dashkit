@@ -59,13 +59,10 @@ const getParamsFromStateAndParams = ({
         return {};
     }
 
+    // SAFETY: widgetId names a configured widget. The metadata entry is keyed by META_KEY.
     const stateAndParams = itemsStateAndParams as ItemsStateAndParamsBase;
-    const itemParams = parentItemId
-        ? Object.assign(
-              {},
-              (stateAndParams[widgetId].params as Record<string, StringParams>)[item.id],
-          )
-        : Object.assign({}, stateAndParams[widgetId].params as StringParams);
+    const params = stateAndParams[widgetId].params;
+    const itemParams = Object.assign({}, parentItemId ? params?.[item.id] : params);
 
     return itemParams;
 };
@@ -117,12 +114,19 @@ function getItemParams({
         {},
         getMergedParams(defaultGlobalParams),
         // default parameters to begin with
-        affectingItemsWithDefaults.reduceRight((defaultParams: StringParams, itemWithDefaults) => {
-            return {
-                ...defaultParams,
-                ...getMergedParams(itemWithDefaults.defaults || {}),
-            };
-        }, {}),
+        Object.fromEntries(
+            affectingItemsWithDefaults.reduceRight<Array<[string, string | string[]]>>(
+                (defaults, itemWithDefaults) => {
+                    for (const entry of Object.entries(
+                        getMergedParams(itemWithDefaults.defaults || {}),
+                    )) {
+                        defaults.push(entry);
+                    }
+                    return defaults;
+                },
+                [],
+            ),
+        ),
         getMergedParams(globalParams),
         useStateAsInitial
             ? getParamsFromStateAndParams({parentItemId, item, itemsStateAndParams})
@@ -132,11 +136,12 @@ function getItemParams({
     if (isFirstVersion) {
         itemParams = Object.assign(
             itemParams,
+            // SAFETY: Version 1 contains widget entries without a metadata entry.
             (itemsStateAndParams as ItemsStateAndParamsBase)?.[id]?.params || {},
         );
     } else {
         // params according to queue of its applying
-        let queueDataItemsParams: StringParams = {};
+        const queueDataItemsParams = new Map<string, string | string[]>();
         for (const data of queueData) {
             if (data.namespace !== namespace || itemIgnores.includes(data.id)) {
                 continue;
@@ -152,13 +157,12 @@ function getItemParams({
 
             const mergedParams = getMergedParams(params, actionParams);
 
-            queueDataItemsParams = {
-                ...queueDataItemsParams,
-                ...mergedParams,
-            };
+            for (const [key, value] of Object.entries(mergedParams)) {
+                queueDataItemsParams.set(key, value);
+            }
         }
 
-        itemParams = Object.assign(itemParams, queueDataItemsParams);
+        itemParams = Object.assign(itemParams, Object.fromEntries(queueDataItemsParams));
     }
 
     return {...defaultWidgetParams, ...itemParams};
@@ -171,7 +175,7 @@ export function getItemsParams({
     itemsStateAndParams,
     plugins,
     useStateAsInitial,
-}: GetItemsParamsArg): GetItemsParamsReturn {
+}: GetItemsParamsArg) {
     const groupIds = new Set(config.layout.filter(({subGrid}) => subGrid).map(({i}) => i));
     const configItems = getAllConfigItems(config).filter(({id}) => !groupIds.has(id));
     const {aliases, connections} = config;
@@ -219,16 +223,12 @@ export function getItemsParams({
         isFirstVersion,
     });
     const groupByNamespace = groupBy(allItems, 'namespace');
-    const itemsWithDefaultsByNamespace = Object.keys(groupByNamespace).reduce(
-        (acc, namespace) => {
-            return {
-                ...acc,
-                // there are defaults only in selectors by now, need to get them from item.data.tabs[].defaults for widgets
-                // but make a decision about there's order first
-                [namespace]: groupByNamespace[namespace].filter((item) => item.defaults),
-            };
-        },
-        {} as Record<string, (ConfigItem | ConfigItemGroup)[]>,
+    // Only selectors currently contribute defaults. Widget tabs may need a separate precedence rule.
+    const itemsWithDefaultsByNamespace = Object.fromEntries(
+        Object.entries(groupByNamespace).map(([namespace, namespaceItems]) => [
+            namespace,
+            namespaceItems.filter((item) => item.defaults),
+        ]),
     );
 
     const itemsParams: GetItemsParamsReturn = {};
@@ -284,6 +284,7 @@ export function getItemsState({
 }) {
     const configItems = getAllConfigItems(config);
     return configItems.reduce((acc: Record<string, ItemState>, {id}) => {
+        // SAFETY: The configured item IDs cannot identify the reserved META_KEY entry.
         acc[id] = (itemsStateAndParams as ItemsStateAndParamsBase)?.[id]?.state || {};
         return acc;
     }, {});
@@ -308,7 +309,7 @@ export function getItemsStateAndParams({
 
     const result: ItemsStateAndParamsBase = {};
     for (const id of uniqIds) {
-        const data = {} as ItemStateAndParams;
+        const data: ItemStateAndParams = {};
         if (id in params) {
             data.params = params[id];
         }

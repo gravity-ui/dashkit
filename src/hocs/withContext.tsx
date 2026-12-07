@@ -1,6 +1,8 @@
 import React from 'react';
 
 import isEqual from 'lodash/isEqual';
+import isFunction from 'lodash/isFunction';
+import isObject from 'lodash/isObject';
 import pick from 'lodash/pick';
 
 import type {DashKitProps} from '../components/DashKit';
@@ -13,9 +15,9 @@ import {
 } from '../constants/common';
 import {DashKitContext, DashKitDnDContext, DashkitOverlayControlsContext} from '../context';
 import type {
-    DashKitCtxShape,
+    DashKitContextValue,
     DashkitPropsPassedToCtx,
-    OverlayControlsCtxShape,
+    OverlayControlsContextValue,
     TemporaryLayout,
 } from '../context';
 import {useDeepEqualMemo} from '../hooks/useDeepEqualMemo';
@@ -69,8 +71,8 @@ type PendingExternalBaselineLayout = {
 };
 
 type UseMemoStateContextResult = {
-    dashkitContextValue: DashKitCtxShape;
-    controlsContextValue: OverlayControlsCtxShape;
+    dashkitContextValue: DashKitContextValue;
+    controlsContextValue: OverlayControlsContextValue;
 };
 
 export interface LayoutStateAdapter {
@@ -85,23 +87,13 @@ const legacyLayoutAdapter: LayoutStateAdapter = {
 };
 
 const hasGetMeta = (value: PluginRef): value is {getMeta: () => Promise<any>} => {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        'getMeta' in value &&
-        typeof value.getMeta === 'function'
-    );
+    return isObject(value) && !isFunction(value) && 'getMeta' in value && isFunction(value.getMeta);
 };
 
 const hasReload = (
     value: PluginRef,
 ): value is {reload: (data: {silentLoading: boolean; noVeil: boolean}) => void} => {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        'reload' in value &&
-        typeof value.reload === 'function'
-    );
+    return isObject(value) && !isFunction(value) && 'reload' in value && isFunction(value.reload);
 };
 
 function useMemoStateContext(
@@ -191,14 +183,15 @@ function useMemoStateContext(
                     const {
                         parent: _parent,
                         containerId: _containerId,
-                        ...originalCopy
+                        ...previous
                     } = originalLayouts.current[item.i];
+                    const originalCopy: ConfigLayout = previous;
 
                     if (item.parent) {
-                        (originalCopy as ConfigLayout).parent = item.parent;
+                        originalCopy.parent = item.parent;
                     }
                     if (item.containerId) {
-                        (originalCopy as ConfigLayout).containerId = item.containerId;
+                        originalCopy.containerId = item.containerId;
                     }
                     originalCopy.w = item.w;
                     originalCopy.x = item.x;
@@ -308,7 +301,7 @@ function useMemoStateContext(
     );
 
     const onItemStateAndParamsChange = React.useCallback<
-        DashKitCtxShape['onItemStateAndParamsChange']
+        DashKitContextValue['onItemStateAndParamsChange']
     >(
         (id, stateAndParams, options) => {
             const currentConfig = getOuterConfig();
@@ -327,7 +320,7 @@ function useMemoStateContext(
         [props.itemsStateAndParams, getOuterConfig, onChange],
     );
 
-    const memorizeOriginalLayout = React.useCallback<DashKitCtxShape['memorizeOriginalLayout']>(
+    const memorizeOriginalLayout = React.useCallback<DashKitContextValue['memorizeOriginalLayout']>(
         (widgetId, preAutoHeightLayout, postAutoHeightLayout) => {
             let needUpdateLayout = false;
             if (!(widgetId in originalLayouts.current)) {
@@ -481,7 +474,7 @@ function useMemoStateContext(
         [props.config, props.itemsStateAndParams],
     );
 
-    const getItemsMeta = React.useCallback<DashKitCtxShape['getItemsMeta']>((pluginsRefs) => {
+    const getItemsMeta = React.useCallback<DashKitContextValue['getItemsMeta']>((pluginsRefs) => {
         return pluginsRefs
             .map((ref) => {
                 if (!(ref && hasGetMeta(ref))) {
@@ -506,22 +499,23 @@ function useMemoStateContext(
                 const {
                     parent: _parent2,
                     containerId: _containerId2,
-                    ...adjustedItem
+                    ...adjustedGeometry
                 } = adjusted[widgetId] || item;
+                const adjustedItem: ConfigLayout & {maxW?: number} = adjustedGeometry;
 
                 adjustedItem.w = item.w;
                 adjustedItem.x = item.x;
                 adjustedItem.y = item.y;
 
                 if (item.parent) {
-                    (adjustedItem as ConfigLayout).parent = item.parent;
+                    adjustedItem.parent = item.parent;
                 }
 
                 if (item.containerId) {
-                    (adjustedItem as ConfigLayout).containerId = item.containerId;
+                    adjustedItem.containerId = item.containerId;
                 }
                 if (widgetId in nowrapAdjust) {
-                    (adjustedItem as ConfigLayout & {maxW?: number}).maxW = nowrapAdjust[widgetId];
+                    adjustedItem.maxW = nowrapAdjust[widgetId];
                 }
 
                 return adjustedItem satisfies ConfigLayout;
@@ -534,9 +528,12 @@ function useMemoStateContext(
         });
     }, [visualLayout, layoutUpdateCounter, nested]);
 
-    const reloadItems = React.useCallback<DashKitCtxShape['reloadItems']>((pluginsRefs, data) => {
-        pluginsRefs.forEach((ref) => ref && hasReload(ref) && ref.reload(data));
-    }, []);
+    const reloadItems = React.useCallback<DashKitContextValue['reloadItems']>(
+        (pluginsRefs, data) => {
+            pluginsRefs.forEach((ref) => ref && hasReload(ref) && ref.reload(data));
+        },
+        [],
+    );
 
     const dragPropsContext = dndContext?.dragProps;
     const onDropDragOverContext = dndContext?.onDropDragOver;
@@ -557,7 +554,7 @@ function useMemoStateContext(
         }
     }, [dragPropsContext, props.registerManager]);
 
-    const onDropDragOver = React.useCallback<DashKitCtxShape['onDropDragOver']>(
+    const onDropDragOver = React.useCallback<DashKitContextValue['onDropDragOver']>(
         (_e, group, gridProps, groupLayout, sharedItem, defaultsOverride, containerId) => {
             if (temporaryLayout) {
                 resetTemporaryLayout();
@@ -645,7 +642,7 @@ function useMemoStateContext(
     );
 
     const onDropProp = props.onDrop;
-    const onDrop = React.useCallback<DashKitCtxShape['onDrop']>(
+    const onDrop = React.useCallback<DashKitContextValue['onDrop']>(
         (newLayout, item) => {
             if (!dragPropsContext) {
                 return;

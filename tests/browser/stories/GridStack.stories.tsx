@@ -10,7 +10,7 @@ import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashK
 import {requireValue} from '../../../src/components/GridStack/invariants';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
-import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
+import type {DashKitGroup, PluginWidgetProps, ReactGridLayoutProps} from '../../../src/typings';
 import type {GroupRow} from '../group-fixture';
 import {groupRows, withGroupRows} from '../group-fixture';
 
@@ -251,7 +251,7 @@ function Contract({
                           </div>
                       )
                     : undefined,
-                gridProperties: () => {
+                gridProperties: (): ReactGridLayoutProps => {
                     if (mode === 'budget' || mode === 'horizontal') {
                         return {
                             cols: 12,
@@ -271,8 +271,8 @@ function Contract({
                     return {
                         cols: zones ? 320 : 640,
                         rowHeight: 1,
-                        margin: [0, 0] as [number, number],
-                        containerPadding: [0, 0] as [number, number],
+                        margin: [0, 0],
+                        containerPadding: [0, 0],
                         compactType: mode === 'nowrap' ? 'horizontal-nowrap' : null,
                         autoSize: false,
                         allowOverlap: !occupied && mode !== 'collision' && mode !== 'nowrap',
@@ -281,26 +281,15 @@ function Contract({
                         width: zones ? 320 : 640,
                         isBounded: !zones,
                         style: {height: 400},
-                        resizeHandles: (mode === 'edges'
-                            ? ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
-                            : ['nw', 'ne', 'sw', 'se']) as (
-                            | 'n'
-                            | 's'
-                            | 'e'
-                            | 'w'
-                            | 'nw'
-                            | 'ne'
-                            | 'sw'
-                            | 'se'
-                        )[],
+                        resizeHandles:
+                            mode === 'edges'
+                                ? ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
+                                : ['nw', 'ne', 'sw', 'se'],
                         transformScaleRef: mode === 'scalar' ? undefined : scaleRef,
                         transformScale: mode === 'scalar' && explicitScale ? scale : undefined,
-                        ...(mode === 'custom'
-                            ? {
-                                  resizeHandle: (
-                                      direction: string,
-                                      handleRef?: React.Ref<HTMLSpanElement>,
-                                  ) => (
+                        resizeHandle:
+                            mode === 'custom'
+                                ? (direction: string, handleRef?: React.Ref<HTMLSpanElement>) => (
                                       <span
                                           ref={handleRef}
                                           className={`react-resizable-handle react-resizable-handle-${direction}`}
@@ -312,9 +301,8 @@ function Contract({
                                               background: '#5169d4',
                                           }}
                                       />
-                                  ),
-                              }
-                            : {}),
+                                  )
+                                : undefined,
                         onLayoutChange: (layout) =>
                             callbacks.current.push({
                                 phase: 'grid',
@@ -576,7 +564,7 @@ export default {
     title: 'Tests/GridStack',
     component: Contract,
     args: {legacy: false, occupied: false},
-} as Meta;
+} satisfies Meta;
 export const ReportCanvas: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 export const NestedContainers: StoryFn = () => <Contract nested />;
 
@@ -678,16 +666,22 @@ function PortalZone({explicit = false, fixed = false}: {explicit?: boolean; fixe
         () =>
             ['main', ...(pinned ? ['fixed'] : [])].map((id) => ({
                 id,
-                gridProperties: () => ({
-                    cols: 12,
-                    rowHeight: 18,
-                    compactType: null,
-                    margin: [8, 6],
-                    containerPadding: [0, 0],
-                    autoSize: !fixed,
-                    ...(explicit ? {width: 384} : {}),
-                    style: {height: fixed ? 180 : undefined, ...(explicit ? {width: 384} : {})},
-                }),
+                gridProperties: () => {
+                    const properties: ReactGridLayoutProps = {
+                        cols: 12,
+                        rowHeight: 18,
+                        compactType: null,
+                        margin: [8, 6],
+                        containerPadding: [0, 0],
+                        autoSize: !fixed,
+                        style: {height: fixed ? 180 : undefined},
+                    };
+                    if (explicit) {
+                        properties.width = 384;
+                        properties.style = {...properties.style, width: 384};
+                    }
+                    return properties;
+                },
                 render: (key, children) =>
                     id === 'fixed' && target ? (
                         createPortal(children, target, key)

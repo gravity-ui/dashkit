@@ -178,7 +178,7 @@ function NativeReview({mode}: {mode: Mode}) {
         </DashKitDnDWrapper>
     );
 }
-export default {title: 'Tests/Native Review'} as Meta;
+export default {title: 'Tests/Native Review'} satisfies Meta;
 export const Bounded: StoryFn = () => <NativeReview mode="bounded" />;
 export const Nested: StoryFn = () => <NativeReview mode="nested" />;
 export const Nowrap: StoryFn = () => <NativeReview mode="nowrap" />;

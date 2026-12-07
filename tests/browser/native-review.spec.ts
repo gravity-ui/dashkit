@@ -25,10 +25,8 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
         await page.goto(`/iframe.html?id=tests-native-review--${mode}&viewMode=story`);
         const widget = page.locator('[data-review-widget="a"]');
         await widget.waitFor();
-        const saved = async () =>
-            JSON.parse(
-                checked(await page.locator('[data-qa="review-config"]').textContent()),
-            ) as Config;
+        const saved = async (): Promise<Config> =>
+            JSON.parse(checked(await page.locator('[data-qa="review-config"]').textContent()));
         const original = await saved();
         const target = page.locator(
             mode === 'nested' || mode === 'occupied' || mode === 'subtree'
@@ -60,8 +58,8 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                 await page.mouse.move(right.x + right.width + 150, right.y + 108, {steps: 8});
             }
             if (mode === 'fractional') {
-                previewConstraints = await host.evaluate((el) => {
-                    const n = (el as NativeElement).gridstackNode;
+                previewConstraints = await host.evaluate((el: NativeElement) => {
+                    const n = el.gridstackNode;
                     return {w: n.w, h: n.h, minW: n.minW, maxW: n.maxW, minH: n.minH, maxH: n.maxH};
                 });
             }
@@ -75,9 +73,14 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
             if (mode === 'subtree') {
                 assertWidgetPlacement(retained, 'left', 'small');
                 await page.getByRole('button', {name: 'Read admission', exact: true}).click();
-                const calls = JSON.parse(
+                const calls: Array<{
+                    i: string;
+                    parent?: string;
+                    containerId?: string;
+                    type: string;
+                }> = JSON.parse(
                     checked(await page.locator('[data-qa="review-admission"]').textContent()),
-                ) as Array<{i: string; parent?: string; containerId?: string; type: string}>;
+                );
                 assert(
                     calls.some(
                         (item) =>
@@ -244,8 +247,8 @@ test('implicit live scale refresh uses at most two transform probes per drag mot
     });
     await page.mouse.move(x + 120, y + 110);
     const position = () =>
-        host.evaluate((el) => {
-            const node = (el as NativeElement).gridstackNode;
+        host.evaluate((el: NativeElement) => {
+            const node = el.gridstackNode;
             return {x: node.x, y: node.y};
         });
     const before = await position();
@@ -275,8 +278,8 @@ test('failed native preview restores the source and keeps the following gesture 
     await page.mouse.down();
     await page.mouse.move(original.x + 55, original.y + 65);
     await page.mouse.move(target.x + 500, target.y + 108, {steps: 16});
-    await host.evaluate((el) => {
-        const node = (el as NativeElement).gridstackNode;
+    await host.evaluate((el: NativeElement) => {
+        const node = el.gridstackNode;
         node.grid.engine.removeNode(node);
     });
     await page.mouse.up();
@@ -290,9 +293,9 @@ test('failed native preview restores the source and keeps the following gesture 
     await page.mouse.move(restored.x + 80, restored.y + 70, {steps: 8});
     await page.mouse.up();
     await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
-    const config = JSON.parse(
+    const config: Config = JSON.parse(
         checked(await page.locator('[data-qa="review-config"]').textContent()),
-    ) as Config;
+    );
     assert.deepEqual(
         config.layout.find(({i}) => i === 'a'),
         {i: 'a', parent: 'left', x: 1, y: 2, w: 2, h: 4},

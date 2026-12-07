@@ -21,7 +21,7 @@ for (const {legacy, nested, initialCompactType} of [
             page
                 .locator('[data-qa="preview-overlap-config"]')
                 .textContent()
-                .then((text) => JSON.parse(checked(text)) as Config);
+                .then((text): Config => JSON.parse(checked(text)));
         const host = (id: string) =>
             page.locator(
                 `[data-dashkit-id="${id}"], [data-dashkit-engine="legacy"] .react-grid-layout > .react-grid-item:has([data-contract-widget="${id}"])`,
@@ -201,7 +201,7 @@ for (const {legacy, nested, initialCompactType} of [
                 await host('b').waitFor();
                 if (!legacy) {
                     const mode = await host('b').evaluate(
-                        (el) => (el as NativeElement).gridstackNode.grid.engine.mode,
+                        (el: NativeElement) => el.gridstackNode.grid.engine.mode,
                     );
                     assert.equal(mode.compactType, compactType);
                     assert.equal(mode.allowOverlap, allowOverlap);

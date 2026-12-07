@@ -4,7 +4,7 @@ import type {DashKitProps} from '../components';
 import type {ConfigLayout, ItemParams, ItemState} from '../shared';
 import type {MenuItem} from '../typings';
 
-export type OverlayControlsCtxShape = Pick<
+export type OverlayControlsContextValue = Pick<
     DashKitProps,
     | 'context'
     | 'overlayControls'
@@ -21,6 +21,5 @@ export type OverlayControlsCtxShape = Pick<
     getLayoutItem: (id: string) => ConfigLayout | void;
 };
 
-export const DashkitOverlayControlsContext = React.createContext<OverlayControlsCtxShape | void>(
-    undefined,
-);
+export const DashkitOverlayControlsContext =
+    React.createContext<OverlayControlsContextValue | void>(undefined);

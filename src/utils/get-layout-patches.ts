@@ -27,7 +27,7 @@ export function getLayoutPatches(
         );
 
         if (changed) {
-            patches.push(nextPicked as DashKitLayoutPatch);
+            patches.push(nextPicked);
         }
 
         return patches;

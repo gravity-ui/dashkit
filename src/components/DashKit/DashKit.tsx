@@ -5,7 +5,6 @@ import pick from 'lodash/pick';
 import {DEFAULT_GROUP, DEFAULT_NAMESPACE} from '../../constants';
 import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
 import type {
-    AddConfigItem,
     AddNewItemOptions,
     DashKitGroup,
     GridReflowOptions,
@@ -77,19 +76,18 @@ export class DashKit extends DashKitBase<GridLayout> {
                 options,
             });
         } else {
-            const item = setItem as AddConfigItem;
-            const registerManagerItem = registerManager.getItem(item.type);
+            const registerManagerItem = registerManager.getItem(setItem.type);
 
             const layout = {...registerManagerItem.defaultLayout};
 
             const reflowLayoutOptions = getReflowGroupsConfig(groups);
 
-            const copyItem = {...item};
+            const inputLayout = 'layout' in setItem ? setItem.layout : undefined;
+            const {id: _id, layout: _layout, ...copyItem} = {...setItem, layout: inputLayout};
 
-            if (copyItem.layout) {
-                assertLegacyLayout({layout: [{...copyItem.layout, i: 'incoming item'}]});
-                Object.assign(layout, copyItem.layout);
-                delete copyItem.layout;
+            if (inputLayout) {
+                assertLegacyLayout({layout: [{...inputLayout, i: 'incoming item'}]});
+                Object.assign(layout, inputLayout);
             }
 
             assertLegacyLayout({layout: [{...layout, i: 'incoming item'}]});

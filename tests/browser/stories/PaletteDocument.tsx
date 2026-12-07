@@ -72,15 +72,25 @@ export function PaletteDocument({
         () =>
             groups.map((group) => ({
                 ...group,
-                gridProperties: (props: ReactGridLayoutProps) => ({
-                    ...group.gridProperties?.(props),
-                    ...(autoHeight ? {autoSize: true, style: undefined} : {}),
-                    ...(native ? {allowOverlap: true} : {}),
-                    ...(callerId ? {droppingItem: {i: 'caller-preview-id', w: 3, h: 2}} : {}),
-                    ...(bounded
-                        ? {isBounded: true, maxRows: 100, margin: [gap, gap] as [number, number]}
-                        : {}),
-                }),
+                gridProperties: (props: ReactGridLayoutProps): ReactGridLayoutProps => {
+                    const settings = {...group.gridProperties?.(props)};
+                    if (autoHeight) {
+                        settings.autoSize = true;
+                        settings.style = undefined;
+                    }
+                    if (native) {
+                        settings.allowOverlap = true;
+                    }
+                    if (callerId) {
+                        settings.droppingItem = {i: 'caller-preview-id', w: 3, h: 2};
+                    }
+                    if (bounded) {
+                        settings.isBounded = true;
+                        settings.maxRows = 100;
+                        settings.margin = [gap, gap];
+                    }
+                    return settings;
+                },
             })),
         [bounded, gap, autoHeight, callerId, native],
     );
@@ -183,7 +193,7 @@ export function PaletteDocument({
                             id: 'add',
                             icon: '+',
                             title: 'Add',
-                            dragProps: {type, ...(autoHeight ? {layout: {w: 3, h: 6}} : {})},
+                            dragProps: autoHeight ? {type, layout: {w: 3, h: 6}} : {type},
                         },
                     ]}
                 />

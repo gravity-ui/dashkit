@@ -1,3 +1,6 @@
+import isObject from 'lodash/isObject';
+import isString from 'lodash/isString';
+
 import {DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants/common';
 import {getAllConfigItems} from '../../shared';
 import type {Config, ConfigItem, ConfigLayout, ConfigSubGrid} from '../../shared';
@@ -96,7 +99,10 @@ function validateLayoutRows(layout: ConfigLayout[], groups?: DashKitGroup[]) {
             fail(`invalid finite geometry for "${i}"`);
         }
 
-        if (containerId !== undefined && (typeof containerId !== 'string' || !containerId)) {
+        if (
+            containerId !== undefined &&
+            (!containerId || isObject(containerId) || !isString(containerId))
+        ) {
             fail(`invalid containerId for "${i}"`);
         }
 

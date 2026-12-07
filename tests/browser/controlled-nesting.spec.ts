@@ -15,10 +15,8 @@ test('custom handles retain child ownership and container padding remains dragga
     await page.goto('/iframe.html?id=tests-controlled-nesting--custom-handles&viewMode=story');
     const child = page.locator('[data-nested-widget="a"]');
     await child.waitFor();
-    const saved = async () =>
-        JSON.parse(
-            checked(await page.locator('[data-qa="nested-config"]').textContent()),
-        ) as Config;
+    const saved = async (): Promise<Config> =>
+        JSON.parse(checked(await page.locator('[data-qa="nested-config"]').textContent()));
     const original = await saved();
     const drag = async (x: number, y: number, dx: number, dy: number) => {
         await page.mouse.move(x, y);
@@ -83,10 +81,8 @@ test('contained drag, resize, controlled reparent and revision cancellation pres
     await page.goto('/iframe.html?id=tests-controlled-nesting--contained&viewMode=story');
     const widget = page.locator('[data-nested-widget="a"]');
     await widget.waitFor();
-    const saved = async () =>
-        JSON.parse(
-            checked(await page.locator('[data-qa="nested-config"]').textContent()),
-        ) as Config;
+    const saved = async (): Promise<Config> =>
+        JSON.parse(checked(await page.locator('[data-qa="nested-config"]').textContent()));
     const original = await saved();
     const identity = await widget.getAttribute('data-instance');
     const before = checked(await widget.boundingBox());

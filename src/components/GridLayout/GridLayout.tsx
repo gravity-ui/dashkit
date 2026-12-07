@@ -1,11 +1,14 @@
 import React from 'react';
 
+import isFunction from 'lodash/isFunction';
+import isObject from 'lodash/isObject';
+import isString from 'lodash/isString';
 import type {DragOverEvent} from 'react-grid-layout';
 
 import type {PluginRef, PluginWidgetProps, ReactGridLayoutProps} from 'src/typings';
 
 import {COMPACT_TYPE_HORIZONTAL_NOWRAP, DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants';
-import type {DashKitCtxShape} from '../../context';
+import type {DashKitContextValue} from '../../context';
 import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout, DraggedOverItem} from '../../shared';
 import {resolveLayoutGroup} from '../../utils';
@@ -28,16 +31,17 @@ const hasPluginId = (value: PluginRef): value is {props: {id: string}} => {
     return (
         value !== null &&
         'props' in value &&
-        typeof value.props === 'object' &&
-        value.props !== null &&
+        isObject(value.props) &&
+        !isFunction(value.props) &&
         'id' in value.props &&
-        typeof value.props.id === 'string'
+        !isObject(value.props.id) &&
+        isString(value.props.id)
     );
 };
 
 export default class GridLayout extends React.PureComponent<GridLayoutProps, GridLayoutState> {
     static contextType = DashKitContext;
-    context!: DashKitCtxShape;
+    context!: DashKitContextValue;
 
     private _pluginsRefs = new Map<string, PluginRef>();
 
@@ -64,7 +68,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     private _lastReloadAt?: number;
     private _parendDragNode: HTMLElement | null = null;
 
-    constructor(props: GridLayoutProps, context: DashKitCtxShape) {
+    constructor(props: GridLayoutProps, context: DashKitContextValue) {
         super(props, context);
         this.state = {
             isDragging: false,
@@ -223,6 +227,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     ) => {
         // Return stable ref to prevent useMemo invalidation when properties are shallowly equal.
         const prevProperties = this._memoGroupsProps[group];
+        // SAFETY: The keys are enumerated from the supplied grid properties.
         const keysNext = Object.keys(nextProperties) as Array<keyof ReactGridLayoutProps>;
         const stableProperties =
             prevProperties &&
@@ -377,6 +382,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 return;
             }
 
+            // SAFETY: React Grid Layout may send a React mouse event containing the original MouseEvent.
             let {offsetX, offsetY} =
                 (e as MouseEvent & {nativeEvent?: MouseEvent}).nativeEvent || {};
             if (offsetX === undefined || offsetY === undefined) {
@@ -825,7 +831,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         const {registerManager} = this.context;
         const {currentDraggingElement, draggedOverGroup, isDragging, isDraggedOut} = this.state;
 
-        const hasOwnGroupProperties = typeof groupGridProperties === 'function';
+        const hasOwnGroupProperties = isFunction(groupGridProperties);
         const properties = hasOwnGroupProperties
             ? groupGridProperties({...registerManager.gridLayout})
             : registerManager.gridLayout;

@@ -1,19 +1,10 @@
 /** @jest-environment jsdom */
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-    return {
-        Loader: () => ReactMock.createElement('span', null, 'loading'),
-        Button: ({children}: {children?: unknown}) =>
-            ReactMock.createElement('button', null, children),
-    };
-});
-
 import React from 'react';
 
 import {act, fireEvent, render} from '@testing-library/react';
 
 import {DashKitContext} from '../../../context/DashKitContext';
-import type {DashKitCtxShape} from '../../../context/DashKitContext';
+import type {DashKitContextValue} from '../../../context/DashKitContext';
 import {PluginText} from '../../../plugins/Text/Text';
 import type {ConfigItem} from '../../../shared';
 import type {PluginWidgetProps} from '../../../typings';
@@ -21,7 +12,7 @@ import {RegisterManager} from '../../../utils/register-manager';
 import MobileLayout from '../../MobileLayout/MobileLayout';
 import Item from '../Item';
 
-function createContext(item: ConfigItem, registerManager: RegisterManager): DashKitCtxShape {
+function createContext(item: ConfigItem, registerManager: RegisterManager): DashKitContextValue {
     return {
         config: {salt: 'test', counter: 1, items: [item], layout: [], aliases: {}, connections: []},
         editMode: false,
@@ -68,7 +59,7 @@ test('only the latest live async load marks the current item ready', () => {
             this.generation++;
         }
         render() {
-            return <span>{this.props.data.text as string}</span>;
+            return <span>{String(this.props.data.text ?? '')}</span>;
         }
         startLoad() {
             const generation = ++this.generation;
@@ -154,7 +145,7 @@ test('functional plugin rerender does not suppress its live request', () => {
         React.useEffect(() => {
             completeRequest = onBeforeLoad();
         }, [onBeforeLoad]);
-        return <span>{props.data.text as string}</span>;
+        return <span>{String(props.data.text ?? '')}</span>;
     }
     const registerManager = new RegisterManager();
     registerManager.registerPlugin({
@@ -331,7 +322,7 @@ test.each(['success', 'failure'] as const)(
                 <>
                     <PluginText
                         {...props}
-                        data={{text: props.data.text as string}}
+                        data={{text: String(props.data.text ?? '')}}
                         apiHandler={({text}) => {
                             if (text === 'markdown') {
                                 return initial.promise;

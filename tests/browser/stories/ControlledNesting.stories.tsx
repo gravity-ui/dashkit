@@ -112,6 +112,6 @@ function ControlledNesting({customHandle = false}: {customHandle?: boolean}) {
         </div>
     );
 }
-export default {title: 'Tests/Controlled Nesting', component: ControlledNesting} as Meta;
+export default {title: 'Tests/Controlled Nesting', component: ControlledNesting} satisfies Meta;
 export const Contained: StoryFn = () => <ControlledNesting />;
 export const CustomHandles: StoryFn = () => <ControlledNesting customHandle />;

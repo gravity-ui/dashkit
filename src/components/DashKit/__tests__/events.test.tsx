@@ -1,26 +1,4 @@
-jest.mock('@gravity-ui/icons', () => ({
-    Ellipsis: 'ellipsis',
-    Gear: 'gear',
-    Xmark: 'xmark',
-}));
-
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-
-    return {
-        Button: ({children}: {children?: unknown}) =>
-            ReactMock.createElement('button', null, children),
-        DropdownMenu: () => null,
-        Icon: () => null,
-    };
-});
-
-jest.mock('../../GridLayout/GridLayout', () => {
-    const ReactMock = require('react');
-
-    return ReactMock.forwardRef(() => null);
-});
-
+/** @jest-environment jsdom */
 import {withGroupRows} from '../../../../tests/browser/group-fixture';
 import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import type {Config} from '../../../shared';
@@ -58,9 +36,13 @@ describe('DashKit change event — onChange gate', () => {
     });
 
     it('handler without preventDefault: onChange fires and handler receives correct event', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         const onChange = jest.fn();
-        const handler = jest.fn();
+        const handler = jest.fn<void, [DashKitEventMap['change']]>();
 
         instance.on('change', handler);
 
@@ -73,14 +55,18 @@ describe('DashKit change event — onChange gate', () => {
 
         expect(handler).toHaveBeenCalledTimes(1);
         expect(onChange).toHaveBeenCalledTimes(1);
-        const event = handler.mock.calls[0][0] as DashKitEventMap['change'];
+        const event = handler.mock.calls[0][0];
         expect(event.layout).toEqual(NEXT_LAYOUT);
         expect(event.previousLayout).toEqual(TEST_CONFIG.layout);
         expect(event.defaultPrevented).toBe(false);
     });
 
     it('handler calls preventDefault: onChange does NOT fire; event carries correct patches', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         const onChange = jest.fn();
         let capturedEvent: DashKitEventMap['change'] | undefined;
 
@@ -144,7 +130,7 @@ describe('DashKit change event — onChange gate', () => {
             },
         } satisfies GroupRow;
         const second = {...TEST_CONFIG.layout[0], i: 'item2', x: 4};
-        for (const [previous, next] of [
+        const revisions: Array<[Config, Config]> = [
             [TEST_CONFIG, withGroupRows({...TEST_CONFIG}, [container])],
             [
                 withGroupRows({...TEST_CONFIG}, [container]),
@@ -156,7 +142,8 @@ describe('DashKit change event — onChange gate', () => {
                 {...TEST_CONFIG, layout: [...TEST_CONFIG.layout, second]},
                 {...TEST_CONFIG, layout: [second, ...TEST_CONFIG.layout]},
             ],
-        ] as Array<[Config, Config]>) {
+        ];
+        for (const [previous, next] of revisions) {
             const onChange = jest.fn();
             const emitDashKitEvent = jest.fn();
             emitDashKitChangeEvent({config: previous, newConfig: next, onChange, emitDashKitEvent});
@@ -183,19 +170,23 @@ describe('DashKit change event — onChange gate', () => {
 
 describe('DashKit event emitter', () => {
     it('unsubscribe stops handler from being called', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         const handler = jest.fn();
 
         const unsubscribe = instance.on('change', handler);
         unsubscribe();
 
-        const event = {
+        const event: DashKitEventMap['change'] = {
             patches: [],
             layout: [],
             previousLayout: [],
             preventDefault: jest.fn(),
             defaultPrevented: false,
-        } as unknown as DashKitEventMap['change'];
+        };
 
         instance[_emitSymbol]('change', event);
 
@@ -203,7 +194,11 @@ describe('DashKit event emitter', () => {
     });
 
     it('handler error does not stop other handlers; onChange still fires', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         const onChange = jest.fn();
         const normalHandler = jest.fn();
 
@@ -230,7 +225,11 @@ describe('DashKit event emitter', () => {
 
 describe('DashKit change event — internal baseline (preventDefault flow)', () => {
     it('preventDefault flow: sequential changes produce incremental patches when baseline is updated', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         const onChange = jest.fn();
         const patches: Array<DashKitLayoutPatch[]> = [];
 
@@ -296,7 +295,11 @@ describe('DashKit change event — internal baseline (preventDefault flow)', () 
     });
 
     it('legacy flow: onChange updates props and patches work correctly', () => {
-        const instance = new DashKit(DashKit.defaultProps as never);
+        const instance = new DashKit({
+            ...DashKit.defaultProps,
+            config: TEST_CONFIG,
+            editMode: true,
+        });
         let currentConfig: Config = {
             ...TEST_CONFIG,
             items: [

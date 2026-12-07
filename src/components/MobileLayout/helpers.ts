@@ -47,10 +47,13 @@ export const getSortedConfigItems = (
         }
         const result: typeof entries = [];
         const visit = (containerId?: string) => {
+            const childWidgets = entries.flatMap((item) =>
+                item.containerId === containerId
+                    ? [{id: item.id, x: item.x || 0, y: item.y || 0, item}]
+                    : [],
+            );
             const children = [
-                ...entries
-                    .filter((item) => item.containerId === containerId)
-                    .map((item) => ({id: item.id, x: item.x || 0, y: item.y || 0, item})),
+                ...childWidgets,
                 ...containers
                     .filter((item) => item.containerId === containerId)
                     .map((item) => ({...item, item: undefined})),

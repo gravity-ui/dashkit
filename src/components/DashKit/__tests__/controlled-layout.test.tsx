@@ -2,29 +2,6 @@
  * @jest-environment jsdom
  */
 
-jest.mock('@gravity-ui/icons', () => ({
-    Ellipsis: 'ellipsis',
-    Gear: 'gear',
-    Xmark: 'xmark',
-}));
-
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-
-    return {
-        Button: ({children}: {children?: unknown}) =>
-            ReactMock.createElement('button', null, children),
-        DropdownMenu: () => null,
-        Icon: () => null,
-    };
-});
-
-jest.mock('../../GridLayout/GridLayout', () => {
-    const ReactMock = require('react');
-
-    return ReactMock.forwardRef(() => null);
-});
-
 import React from 'react';
 
 import {act, render} from '@testing-library/react';
@@ -33,10 +10,11 @@ import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture'
 import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import {TEMPORARY_ITEM_ID} from '../../../constants/common';
 import {DashKitContext, DashKitDnDContext, DashkitOverlayControlsContext} from '../../../context';
-import type {DashKitCtxShape, OverlayControlsCtxShape} from '../../../context';
+import type {DashKitContextValue, OverlayControlsContextValue} from '../../../context';
 import {type DashKitWithContextProps, withContext} from '../../../hocs/withContext';
 import type {Config, ItemDropProps} from '../../../shared';
 import {RegisterManager} from '../../../utils';
+import {requireValue} from '../../GridStack/invariants';
 import {gridStackLayoutAdapter} from '../../GridStack/layout-adapter';
 import {DashKit, _emitSymbol} from '../DashKit';
 
@@ -90,13 +68,14 @@ const createProps = ({
     };
 };
 
-let captured: DashKitCtxShape = {} as DashKitCtxShape;
-let capturedControlsContext: OverlayControlsCtxShape | undefined;
+let captured: DashKitContextValue | undefined;
+const currentContext = () => requireValue(captured, 'rendered DashKit context');
+let capturedControlsContext: OverlayControlsContextValue | undefined;
 let renderedItemIds: Array<{config: string[]; layout: string[]}> = [];
 let layoutEffectAction:
     | ((
-          dashkitContext: DashKitCtxShape,
-          controlsContext: OverlayControlsCtxShape | undefined,
+          dashkitContext: DashKitContextValue,
+          controlsContext: OverlayControlsContextValue | undefined,
       ) => void)
     | undefined;
 
@@ -107,8 +86,8 @@ const ContextCapture = () => {
     captured = dashkitContext;
     capturedControlsContext = controlsContext || undefined;
     renderedItemIds.push({
-        config: captured.configItems.map(({id}) => id),
-        layout: captured.layout.map(({i}) => i),
+        config: dashkitContext.configItems.map(({id}) => id),
+        layout: dashkitContext.layout.map(({i}) => i),
     });
 
     React.useLayoutEffect(() => {
@@ -122,7 +101,7 @@ const TestComponent = withContext(ContextCapture);
 
 describe('DashKit controlled layout strategy', () => {
     beforeEach(() => {
-        captured = {} as DashKitCtxShape;
+        captured = undefined;
         capturedControlsContext = undefined;
         renderedItemIds = [];
         layoutEffectAction = undefined;
@@ -131,9 +110,11 @@ describe('DashKit controlled layout strategy', () => {
     it('updates visual layout in same render as externally added config item', () => {
         const initialConfig = createConfig(0);
         const externalConfig = createConfig(3, ['item1', 'item2']);
-        const dashkit = new DashKit(
-            DashKit.defaultProps as unknown as ConstructorParameters<typeof DashKit>[0],
-        );
+        const dashkit = new DashKit({
+            ...DashKit.defaultProps,
+            config: createConfig(0),
+            editMode: true,
+        });
 
         const {rerender} = render(
             <TestComponent
@@ -170,9 +151,11 @@ describe('DashKit controlled layout strategy', () => {
             {i: 'item1', x: 4, y: 0, w: 2, h: 2},
             externalConfig.layout[1],
         ];
-        const dashkit = new DashKit(
-            DashKit.defaultProps as unknown as ConstructorParameters<typeof DashKit>[0],
-        );
+        const dashkit = new DashKit({
+            ...DashKit.defaultProps,
+            config: createConfig(0),
+            editMode: true,
+        });
         const onEventChange = jest.fn();
         let layoutItemInLayoutEffect: Config['layout'][number] | undefined;
         let layoutItemAfterLayoutChange: Config['layout'][number] | undefined;
@@ -214,9 +197,11 @@ describe('DashKit controlled layout strategy', () => {
         const initialConfig = createConfig(0);
         const nextInternalLayout: Config['layout'] = [{i: 'item1', x: 1, y: 0, w: 2, h: 2}];
         const externalConfig = createConfig(3);
-        const dashkit = new DashKit(
-            DashKit.defaultProps as unknown as ConstructorParameters<typeof DashKit>[0],
-        );
+        const dashkit = new DashKit({
+            ...DashKit.defaultProps,
+            config: createConfig(0),
+            editMode: true,
+        });
         const onChange = jest.fn();
         const onEventChange = jest.fn();
 
@@ -233,12 +218,12 @@ describe('DashKit controlled layout strategy', () => {
         );
 
         // Layout is now enriched with plugin defaults (minW, minH, etc)
-        expect(captured.layout).toMatchObject(initialConfig.layout);
-        expect(captured.layout[0]).toHaveProperty('minW');
-        expect(captured.layout[0]).toHaveProperty('minH');
+        expect(currentContext().layout).toMatchObject(initialConfig.layout);
+        expect(currentContext().layout[0]).toHaveProperty('minW');
+        expect(currentContext().layout[0]).toHaveProperty('minH');
 
         act(() => {
-            captured.layoutChange(nextInternalLayout);
+            currentContext().layoutChange(nextInternalLayout);
         });
 
         // Verify that change event was fired with correct layout
@@ -260,15 +245,17 @@ describe('DashKit controlled layout strategy', () => {
         });
 
         // External props should win and layout should be updated
-        expect(captured.layout).toMatchObject(externalConfig.layout);
+        expect(currentContext().layout).toMatchObject(externalConfig.layout);
     });
 
     it('Case 2: uses on(change) without updating props - internal state persists', () => {
         const initialConfig = createConfig(0);
         const nextInternalLayout: Config['layout'] = [{i: 'item1', x: 5, y: 0, w: 2, h: 2}];
-        const dashkit = new DashKit(
-            DashKit.defaultProps as unknown as ConstructorParameters<typeof DashKit>[0],
-        );
+        const dashkit = new DashKit({
+            ...DashKit.defaultProps,
+            config: createConfig(0),
+            editMode: true,
+        });
         const onChange = jest.fn();
         const onEventChange = jest.fn();
         const capturedLayouts: Config['layout'][] = [];
@@ -290,11 +277,11 @@ describe('DashKit controlled layout strategy', () => {
         );
 
         // Initial layout should be enriched
-        expect(captured.layout).toMatchObject(initialConfig.layout);
+        expect(currentContext().layout).toMatchObject(initialConfig.layout);
 
         // Trigger layout change
         act(() => {
-            captured.layoutChange(nextInternalLayout);
+            currentContext().layoutChange(nextInternalLayout);
         });
 
         // Event should fire with new layout
@@ -329,9 +316,11 @@ describe('DashKit controlled layout strategy', () => {
         const internalChange: Config['layout'] = [{i: 'item1', x: 5, y: 0, w: 2, h: 2}];
         const config3 = createConfig(8);
 
-        const dashkit = new DashKit(
-            DashKit.defaultProps as unknown as ConstructorParameters<typeof DashKit>[0],
-        );
+        const dashkit = new DashKit({
+            ...DashKit.defaultProps,
+            config: createConfig(0),
+            editMode: true,
+        });
         const onChange = jest.fn();
         const onEventChange = jest.fn();
 
@@ -348,7 +337,7 @@ describe('DashKit controlled layout strategy', () => {
         );
 
         // Start with config1
-        expect(captured.layout).toMatchObject(config1.layout);
+        expect(currentContext().layout).toMatchObject(config1.layout);
 
         // Update via props (external update)
         act(() => {
@@ -362,11 +351,11 @@ describe('DashKit controlled layout strategy', () => {
                 />,
             );
         });
-        expect(captured.layout).toMatchObject(config2.layout);
+        expect(currentContext().layout).toMatchObject(config2.layout);
 
         // Update via internal change (user drag)
         act(() => {
-            captured.layoutChange(internalChange);
+            currentContext().layoutChange(internalChange);
         });
         expect(onEventChange).toHaveBeenCalledTimes(1);
         expect(onEventChange.mock.calls[0][0].layout).toEqual(internalChange);
@@ -383,7 +372,7 @@ describe('DashKit controlled layout strategy', () => {
                 />,
             );
         });
-        expect(captured.layout).toMatchObject(config3.layout);
+        expect(currentContext().layout).toMatchObject(config3.layout);
     });
 });
 
@@ -401,9 +390,9 @@ describe.each([
             renderer: () => null,
         });
         const view = render(<Component {...props} />);
-        act(() => captured.layoutChange([{i: 'item1', x: 1, y: 0, w: 2, h: 2}]));
+        act(() => currentContext().layoutChange([{i: 'item1', x: 1, y: 0, w: 2, h: 2}]));
         const savedConfig: Config = onChange.mock.calls[0][0].config;
-        const external = JSON.parse(JSON.stringify(savedConfig)) as Config;
+        const external: Config = JSON.parse(JSON.stringify(savedConfig));
         if (source === 'plugin') {
             props.registerManager.reloadPlugin({
                 type: PLUGIN_TYPE,
@@ -414,7 +403,9 @@ describe.each([
             external.layout = external.layout.map((item) => ({...item, minW: 2, minH: 2}));
         }
         view.rerender(<Component {...props} config={external} />);
-        expect(captured.layout).toEqual([{i: 'item1', x: 1, y: 0, w: 2, h: 2, minW: 2, minH: 2}]);
+        expect(currentContext().layout).toEqual([
+            {i: 'item1', x: 1, y: 0, w: 2, h: 2, minW: 2, minH: 2},
+        ]);
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(savedConfig.layout).toEqual([{i: 'item1', x: 1, y: 0, w: 2, h: 2}]);
     });
@@ -443,9 +434,9 @@ describe('GridStack StrictMode controlled groups', () => {
         const props = createProps({config, emitDashKitEvent: jest.fn(), onChange});
         const view = render(<Component {...props} />);
 
-        act(() => captured.layoutChange([{...flat.layout[0], x: 1}]));
-        act(() => captured.layoutChange([{...flat.layout[0], x: 2}]));
-        act(() => captured.onItemStateAndParamsChange('item1', {state: {clicked: true}}));
+        act(() => currentContext().layoutChange([{...flat.layout[0], x: 1}]));
+        act(() => currentContext().layoutChange([{...flat.layout[0], x: 2}]));
+        act(() => currentContext().onItemStateAndParamsChange('item1', {state: {clicked: true}}));
 
         expect(onChange.mock.calls.map(([change]) => change.config.layout)).toEqual([
             [{...flat.layout[0], x: 1}],
@@ -478,12 +469,15 @@ describe('GridStack StrictMode controlled groups', () => {
             </React.StrictMode>,
         );
 
-        expect(captured.config.layout).toEqual(external.layout);
-        expect(groupRows(captured.layout)).toEqual(groupRows(external.layout));
-        expect(captured.externalLayoutRevision).toBe(1);
+        expect(currentContext().config.layout).toEqual(external.layout);
+        expect(groupRows(currentContext().layout)).toEqual(groupRows(external.layout));
+        expect(currentContext().externalLayoutRevision).toBe(1);
         expect(onChange).not.toHaveBeenCalled();
         act(() =>
-            captured.layoutChange([{...config.layout[0], x: 1}, ...groupRows(external.layout)]),
+            currentContext().layoutChange([
+                {...config.layout[0], x: 1},
+                ...groupRows(external.layout),
+            ]),
         );
         const saved: Config = onChange.mock.calls[0][0].config;
         expect(groupRows(saved.layout)).toEqual(groupRows(external.layout));
@@ -492,9 +486,9 @@ describe('GridStack StrictMode controlled groups', () => {
                 <Component {...props} config={saved} />
             </React.StrictMode>,
         );
-        expect(groupRows(captured.layout)).toEqual(groupRows(saved.layout));
-        expect(captured.layout[0].x).toBe(1);
-        expect(captured.externalLayoutRevision).toBe(1);
+        expect(groupRows(currentContext().layout)).toEqual(groupRows(saved.layout));
+        expect(currentContext().layout[0].x).toBe(1);
+        expect(currentContext().externalLayoutRevision).toBe(1);
         view.unmount();
     });
 
@@ -507,7 +501,7 @@ describe('GridStack StrictMode controlled groups', () => {
             </React.StrictMode>
         );
         const view = render(fixture(config));
-        let retainedChange = captured.onItemStateAndParamsChange;
+        let retainedChange = currentContext().onItemStateAndParamsChange;
         layoutEffectAction = (context) => {
             layoutEffectAction = undefined;
             retainedChange = context.onItemStateAndParamsChange;
@@ -556,7 +550,7 @@ describe('GridStack StrictMode controlled groups', () => {
         expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(
             groupRows(external.layout),
         );
-        act(() => captured.onItemStateAndParamsChange('item1', {state: {clicked: true}}));
+        act(() => currentContext().onItemStateAndParamsChange('item1', {state: {clicked: true}}));
         expect(onChange.mock.calls[2][0].config).toMatchObject({
             layout: [{...config.layout[0], x: 2}, ...groups],
         });
@@ -586,12 +580,18 @@ describe('GridStack StrictMode controlled groups', () => {
                 row.i === 'box' ? {...row, y: 2} : row,
             );
             act(() =>
-                captured.onDrop(pendingLayout, {i: TEMPORARY_ITEM_ID, x: 4, y: 0, w: 2, h: 2}),
+                currentContext().onDrop(pendingLayout, {
+                    i: TEMPORARY_ITEM_ID,
+                    x: 4,
+                    y: 0,
+                    w: 2,
+                    h: 2,
+                }),
             );
-            expect(groupRows(captured.temporaryLayout?.data ?? [])).toEqual(
+            expect(groupRows(currentContext().temporaryLayout?.data ?? [])).toEqual(
                 groupRows(pendingLayout),
             );
-            expect(captured.config.layout).toEqual(config.layout);
+            expect(currentContext().config.layout).toEqual(config.layout);
             expect(props.onChange).not.toHaveBeenCalled();
             const drop: ItemDropProps = onDrop.mock.calls[0][0];
             if (action === 'apply') {
@@ -602,7 +602,7 @@ describe('GridStack StrictMode controlled groups', () => {
                         layout: [...drop.newLayout, {...drop.itemLayout, i: 'item2'}],
                     }),
                 );
-                expect(captured.configItems.map(({id}) => id)).toEqual([
+                expect(currentContext().configItems.map(({id}) => id)).toEqual([
                     'item1',
                     'box',
                     'inside',
@@ -610,8 +610,8 @@ describe('GridStack StrictMode controlled groups', () => {
                 ]);
             }
             act(() => drop.commit());
-            expect(captured.temporaryLayout).toBeNull();
-            expect(groupRows(captured.layout)).toEqual(
+            expect(currentContext().temporaryLayout).toBeNull();
+            expect(groupRows(currentContext().layout)).toEqual(
                 groupRows(action === 'apply' ? pendingLayout : config.layout),
             );
             expect(props.onChange).not.toHaveBeenCalled();

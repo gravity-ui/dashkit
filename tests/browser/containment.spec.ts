@@ -24,13 +24,14 @@ function containment(page: Page) {
                 }
                 return value;
             }
+            const config: Config = JSON.parse(
+                required(
+                    required(document.querySelector<NativeElement>('[data-qa="saved-config"]'))
+                        .textContent,
+                ),
+            );
             return {
-                config: JSON.parse(
-                    required(
-                        required(document.querySelector<NativeElement>('[data-qa="saved-config"]'))
-                            .textContent,
-                    ),
-                ) as Config,
+                config,
                 events: required(
                     required(document.querySelector<NativeElement>('[data-qa="event-count"]'))
                         .textContent,
@@ -55,14 +56,14 @@ function containment(page: Page) {
         await page.locator('[data-widget-id="b"]').waitFor();
     };
     const boundState = () =>
-        page.locator('[data-dashkit-id="b"]').evaluate((el) => {
+        page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => {
             function required<T>(value: T | null | undefined): T {
                 if (value === null || value === undefined) {
                     throw new Error('Missing native fixture value');
                 }
                 return value;
             }
-            const node = (el as NativeElement).gridstackNode;
+            const node = el.gridstackNode;
             const content = required(el.parentElement).getBoundingClientRect();
             const widget = required(
                 el.querySelector<NativeElement>('[data-widget-id]'),
@@ -123,7 +124,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
         ).includes('ui-resizable-se'),
     );
     await held(point.x, point.y, 20, 300);
-    const pending = await page.locator('[data-dashkit-id="b"]').evaluate((el) => {
+    const pending = await page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => {
         function required<T>(value: T | null | undefined): T {
             if (value === null || value === undefined) {
                 throw new Error('Missing native fixture value');
@@ -132,13 +133,10 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
         }
         return {
             node: Object.fromEntries(
-                (['x', 'y', 'w', 'h'] as const).map((k) => [
-                    k,
-                    (el as NativeElement).gridstackNode[k],
-                ]),
+                (['x', 'y', 'w', 'h'] as const).map((k) => [k, el.gridstackNode[k]]),
             ),
-            maxRow: (el as NativeElement).gridstackNode.grid.engine.maxRow,
-            nativeMaxRow: (el as NativeElement).gridstackNode.grid.opts.maxRow,
+            maxRow: el.gridstackNode.grid.engine.maxRow,
+            nativeMaxRow: el.gridstackNode.grid.opts.maxRow,
             contentHeight: required(el.parentElement).clientHeight,
         };
     });

@@ -29,7 +29,7 @@ function FlatExample({initialConfig = initial}: {initialConfig?: Config}) {
         <DashKitGridStack config={config} editMode onChange={({config: next}) => setConfig(next)} />
     );
 }
-export default {title: 'GridStack', component: FlatExample} as Meta;
+export default {title: 'GridStack', component: FlatExample} satisfies Meta;
 export const Flat: StoryFn = () => <FlatExample />;
 
 export const NestedContainers: StoryFn = () => (

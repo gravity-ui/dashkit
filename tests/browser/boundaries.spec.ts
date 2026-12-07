@@ -256,15 +256,15 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
     // Change the public mutable ref/CSS through the fixture while the native pointer stays down.
     await page
         .getByRole('button', {name: 'Ref2', exact: true})
-        .evaluate((el) => (el as HTMLElement).click());
+        .evaluate((el: HTMLElement) => el.click());
     await page.mouse.move(sx + 65, sy + 45);
     await frames();
     const nodePosition = () =>
-        page.locator('[data-dashkit-id="b"]').evaluate((el) => ({
-            x: (el as NativeElement).gridstackNode.x,
-            y: (el as NativeElement).gridstackNode.y,
-            w: (el as NativeElement).gridstackNode.w,
-            h: (el as NativeElement).gridstackNode.h,
+        page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => ({
+            x: el.gridstackNode.x,
+            y: el.gridstackNode.y,
+            w: el.gridstackNode.w,
+            h: el.gridstackNode.h,
         }));
     const live1 = await nodePosition();
     await page.mouse.move(sx + 105, sy + 65, {steps: 4});
@@ -284,15 +284,8 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
         liveAfter.widgets.map(({id, instance}) => [id, instance]),
         liveBefore.widgets.map(({id, instance}) => [id, instance]),
     );
-    assert.deepEqual(
-        Object.fromEntries(
-            (Object.keys(live2) as Array<keyof typeof live2>).map((key) => [
-                key,
-                checked(liveAfter.config.layout.find(({i}) => i === 'b'))[key],
-            ]),
-        ),
-        live2,
-    );
+    const {x, y, w, h} = checked(liveAfter.config.layout.find(({i}) => i === 'b'));
+    assert.deepEqual({x, y, w, h}, live2);
     evidence.push({
         check: 'live mutable scaleRef1->2 during active native drag converts later40x20 screen delta to20x10 units and commits once',
         liveBefore,
@@ -316,7 +309,7 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
     await page.mouse.move(lx + 45, ly + 35, {steps: 8});
     await page
         .getByRole('button', {name: 'Ref2', exact: true})
-        .evaluate((el) => (el as HTMLElement).click());
+        .evaluate((el: HTMLElement) => el.click());
     await page.mouse.move(lx + 65, ly + 45);
     await frames();
     const localRect = () =>
@@ -362,12 +355,12 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
 test('native StrictMode unmount disposes DD and grid', async ({page, evidence}) => {
     const {oldRoot, oldHost, ...snapshots} = await strictLifecycle(page);
     assert.equal(
-        await checked(oldRoot).evaluate((el) => (el as NativeElement).gridstack === undefined),
+        await checked(oldRoot).evaluate((el: NativeElement) => el.gridstack === undefined),
         true,
     );
     assert.equal(
         await checked(oldHost).evaluate(
-            (el) => !(el as NativeElement).ddElement?.ddDraggable && !el.isConnected,
+            (el: NativeElement) => !el.ddElement?.ddDraggable && !el.isConnected,
         ),
         true,
     );

@@ -1,39 +1,9 @@
 /** @jest-environment jsdom */
-jest.mock('@gravity-ui/icons', () => ({Ellipsis: 'ellipsis', Gear: 'gear', Xmark: 'xmark'}));
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-    return {
-        Button: ({
-            children,
-            onClick,
-            title,
-            qa,
-        }: {
-            children?: unknown;
-            onClick?: () => void;
-            title?: string;
-            qa?: string;
-        }) => ReactMock.createElement('button', {onClick, title, 'data-qa': qa}, children),
-        DropdownMenu: ({items}: {items: Array<{text: string; action: () => void}>}) =>
-            ReactMock.createElement(
-                'div',
-                null,
-                items.map((item) =>
-                    ReactMock.createElement(
-                        'button',
-                        {key: item.text, onClick: item.action},
-                        item.text,
-                    ),
-                ),
-            ),
-        Icon: () => null,
-    };
-});
-
 import assert from 'node:assert/strict';
 
 import React from 'react';
 
+import {ThemeProvider} from '@gravity-ui/uikit';
 import {act, fireEvent, render} from '@testing-library/react';
 
 import {DashKitContext} from '../../../context';
@@ -83,7 +53,7 @@ class Widget extends React.Component<PluginWidgetProps> {
         assert(entry);
         return (
             <div data-widget={this.props.id} data-identity={this.identity}>
-                {this.props.data.text as string}
+                {String(this.props.data.text ?? '')}
                 <button
                     onClick={() =>
                         this.context.layoutChange(
@@ -172,7 +142,7 @@ class Widget extends React.Component<PluginWidgetProps> {
         );
     }
     getMeta = () => Promise.resolve({id: this.props.id, identity: this.identity});
-    reload = (options: unknown) => reload(this.props.id, options);
+    reload = (options: {silentLoading: boolean; noVeil: boolean}) => reload(this.props.id, options);
 }
 const geometry = (container: HTMLElement, id: string) => {
     const plugin = container.querySelector<HTMLElement>(`[data-widget="${id}"]`);
@@ -194,7 +164,6 @@ const jsonOutput = (container: HTMLElement, selector: string) => {
 const rects = (layout: Config['layout']) => layout.map(({i, x, y, w, h}) => ({i, x, y, w, h}));
 
 // Critical: yes. Saved edits, parameter identity and restore must survive either renderer.
-// Only UI chrome is mocked; layout components, context, Item and plugin refs are real.
 const LAYOUT_ENGINES = [
     ['legacy', DashKit],
     ['gridstack', DashKitGridStack],
@@ -506,7 +475,7 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
 
     // Critical: no. Public customization must keep the correct actions and group content reachable.
     // Unique protection: exercises the production overlay handler/filter and group consumer on each renderer.
-    test('group context and public overlay controls honor zone overrides and live params', () => {
+    test('group context and public overlay controls honor zone overrides and live params', async () => {
         const document = {
             ...config,
             layout: config.layout.map((entry, index) => ({
@@ -555,7 +524,9 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
                 },
             ],
         };
-        const view = render(<Component {...props} />);
+        const view = render(<Component {...props} />, {
+            wrapper: ({children}) => <ThemeProvider theme="light">{children}</ThemeProvider>,
+        });
         const snapshot = (id: string) => jsonOutput(view.container, `[data-group-context="${id}"]`);
         expect(snapshot('left')).toEqual({
             isMobile: false,
@@ -577,16 +548,17 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
         const inspect = view.container.querySelector('button[title="Inspect"]');
         assert(inspect);
         fireEvent.click(inspect);
-        fireEvent.click(view.getByText('Inspect menu'));
+        fireEvent.click(view.getByRole('button', {name: 'Additional options'}));
+        fireEvent.click(await view.findByText('Inspect menu'));
         expect(control).toHaveBeenCalledWith(document.items[0]);
         expect(menu).toHaveBeenCalledWith(document.items[0], {value: ['live']}, {clicked: true});
         view.rerender(<Component {...props} noOverlay={false} context={{dashboard: 'updated'}} />);
         expect(view.container.querySelectorAll('button[title="Inspect"]')).toHaveLength(2);
-        expect(view.queryAllByText('Inspect menu')).toHaveLength(1);
+        expect(view.queryAllByRole('button', {name: 'Additional options'})).toHaveLength(1);
         expect(snapshot('right').context).toEqual({dashboard: 'updated'});
         view.rerender(<Component {...props} noOverlay={false} editMode={false} />);
         expect(view.container.querySelectorAll('button[title="Inspect"]')).toHaveLength(0);
-        expect(view.queryAllByText('Inspect menu')).toHaveLength(0);
+        expect(view.queryAllByRole('button', {name: 'Additional options'})).toHaveLength(0);
         expect(snapshot('left').editMode).toBe(false);
     });
 
@@ -1210,7 +1182,7 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
                 this.generation++;
             }
             render() {
-                return <span>{this.props.data.text as string}</span>;
+                return <span>{String(this.props.data.text ?? '')}</span>;
             }
             startLoad() {
                 const generation = ++this.generation;
@@ -1515,11 +1487,11 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
     test('default-zone optional keys do not emit a no-op change', () => {
         const onChange = jest.fn();
         const event = jest.fn();
-        let instance: DashKit | DashKitGridStack | null = null;
+        const mounted: Array<DashKit | DashKitGridStack | null> = [];
         const view = render(
             <Component
                 ref={(value) => {
-                    instance = value;
+                    mounted.push(value);
                 }}
                 config={config}
                 groups={groups}
@@ -1527,8 +1499,9 @@ describe.each(LAYOUT_ENGINES)('[%s] common flat DashKit contract', (_engine, Com
                 onChange={onChange}
             />,
         );
+        const instance = mounted.at(-1);
         assert(instance);
-        (instance as DashKit | DashKitGridStack).on('change', event);
+        instance.on('change', event);
         fireEvent.click(view.getByText('No-op a'));
         expect(event).not.toHaveBeenCalled();
         expect(onChange).not.toHaveBeenCalled();

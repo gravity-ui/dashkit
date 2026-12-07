@@ -1,6 +1,7 @@
 import React from 'react';
 
 import isEqual from 'lodash/isEqual';
+import isFunction from 'lodash/isFunction';
 import {createPortal} from 'react-dom';
 import ResizeObserverPolyfill from 'resize-observer-polyfill';
 
@@ -10,7 +11,7 @@ import {
     TEMPORARY_ITEM_ID,
 } from '../../constants/common';
 import {DashKitContext} from '../../context';
-import type {DashKitCtxShape} from '../../context';
+import type {DashKitContextValue} from '../../context';
 import type {Config, ConfigItem, ConfigLayout} from '../../shared';
 import type {ItemManipulationCallback, PluginRef, WidgetLayout} from '../../typings';
 import GridItem from '../GridItem/GridItem';
@@ -52,6 +53,7 @@ interface Host {
 }
 interface GridRecord {
     grid: DashKitNativeGrid;
+    engine: DashKitEngine;
     wrapper: HTMLElement;
     root: HTMLElement;
     properties: GridProperties;
@@ -64,7 +66,7 @@ interface Gesture {
     resize: boolean;
     oldItem: WidgetLayout;
     event: Event;
-    element: HTMLElement;
+    element: GridItemHTMLElement;
     sourceKey: string;
     width: number;
     height: number;
@@ -106,7 +108,7 @@ const reflowAutoheight = (engine: DashKitEngine, ids: Set<string>) => {
 
 class GridStackCanvas extends React.PureComponent {
     static contextType = DashKitContext;
-    declare context: DashKitCtxShape;
+    declare context: DashKitContextValue;
     private roots = new Map<string, HTMLElement>();
     private grids = new Map<string, GridRecord>();
     private hosts = new Map<string, Host>();
@@ -116,7 +118,7 @@ class GridStackCanvas extends React.PureComponent {
     private autoheightWidgets = new Set<string>();
     private observer?: ResizeObserver;
     private syncing = false;
-    private appliedContext?: DashKitCtxShape;
+    private appliedContext?: DashKitContextValue;
     private active?: Gesture;
     private starting = false;
     private preview?: ConfigItem;
@@ -129,8 +131,9 @@ class GridStackCanvas extends React.PureComponent {
 
     componentDidMount() {
         this.mounted = true;
-        const Observer =
-            typeof ResizeObserver === 'function' ? ResizeObserver : ResizeObserverPolyfill;
+        const Observer = isFunction(globalThis.ResizeObserver)
+            ? globalThis.ResizeObserver
+            : ResizeObserverPolyfill;
         this.observer = new Observer(() => {
             if (!this.active && !this.preview) {
                 this.sync();
@@ -237,7 +240,7 @@ class GridStackCanvas extends React.PureComponent {
         const destroy = () => {
             grids.forEach(({grid}) => {
                 if (grid.el?.gridstack === grid) {
-                    const el = active?.element as GridItemHTMLElement | undefined;
+                    const el = active?.element;
                     if (el && el.gridstackNode?.grid === grid && el.parentElement === grid.el) {
                         grid.prepareDragDrop(el, true);
                     }
@@ -264,15 +267,15 @@ class GridStackCanvas extends React.PureComponent {
         const savedRows = this.context.temporaryLayout
             ? resolveLayout(this.context.layout).rows
             : this.resolvedLayout.rows;
-        const propertiesByGrid = new Map(
-            [...this.grids.keys()]
-                .filter(
-                    (key) =>
-                        !key.startsWith('container:') ||
-                        this.resolvedLayout.containers.some(({id}) => key === `container:${id}`),
-                )
-                .map((key) => [key, this.getProperties(key)]),
-        );
+        const propertiesByGrid = new Map<string, GridProperties>();
+        for (const key of this.grids.keys()) {
+            if (
+                !key.startsWith('container:') ||
+                this.resolvedLayout.containers.some(({id}) => key === `container:${id}`)
+            ) {
+                propertiesByGrid.set(key, this.getProperties(key));
+            }
+        }
         const portals = configItems.map((item) => this.renderItem(item, propertiesByGrid));
         const customHandles = [...this.hosts].flatMap(([id, host]) => {
             const properties = propertiesByGrid.get(host.key);
@@ -281,10 +284,9 @@ class GridStackCanvas extends React.PureComponent {
             }
             return (properties.resizeHandles || ['se']).map((direction) => {
                 const target = host.el.querySelector(`.ui-resizable-${direction}`);
-                const handle =
-                    typeof properties.resizeHandle === 'function'
-                        ? properties.resizeHandle(direction)
-                        : properties.resizeHandle;
+                const handle = isFunction(properties.resizeHandle)
+                    ? properties.resizeHandle(direction)
+                    : properties.resizeHandle;
                 return target ? createPortal(handle, target, `${id}:${direction}`) : null;
             });
         });
@@ -401,14 +403,12 @@ class GridStackCanvas extends React.PureComponent {
         if (!active || active.resize) {
             return;
         }
-        const el = active.element as GridItemHTMLElement;
+        const el = active.element;
         const grid = el.gridstackNode?.grid;
         if (grid instanceof DashKitNativeGrid && grid.hasPreview()) {
             // Retain the last bounded native destination after its pointer surface is left.
-            DDManager.dropElement = requireValue(
-                (grid.el as DDElementHost).ddElement?.ddDroppable,
-                'native drop target',
-            );
+            const root: DDElementHost = grid.el;
+            DDManager.dropElement = requireValue(root.ddElement?.ddDroppable, 'native drop target');
         } else if (DDManager.dropElement) {
             // GridStack removes a React portal host when dropping without an admitted placeholder.
             Reflect.deleteProperty(DDManager, 'dropElement');
@@ -417,11 +417,11 @@ class GridStackCanvas extends React.PureComponent {
     };
     private finishPointer = (event: Event) => {
         if (this.active && !this.active.resize) {
-            this.finish(event, this.active.element as GridItemHTMLElement);
+            this.finish(event, this.active.element);
         }
     };
     private refreshGestureScale = (event: Event) => {
-        const el = this.active?.element as GridItemHTMLElement | undefined;
+        const el = this.active?.element;
         const grid = el?.gridstackNode?.grid;
         if (el && grid instanceof DashKitNativeGrid) {
             grid.refreshMotionScale(el, event, Boolean(this.active?.resize));
@@ -435,7 +435,7 @@ class GridStackCanvas extends React.PureComponent {
         // Finish native pointer cleanup before applying the authoritative document.
         this.syncing = true;
         try {
-            const el = active.element as GridItemHTMLElement;
+            const el = active.element;
             const grid = [...this.grids.values()].find(
                 ({grid: owner}) => owner === el.gridstackNode?.grid,
             )?.grid;
@@ -496,7 +496,7 @@ class GridStackCanvas extends React.PureComponent {
             engineClass: DashKitEngine,
             alwaysShowResizeHandle: true,
             maxRow: Number.isFinite(properties.maxRows) ? properties.maxRows : undefined,
-            acceptWidgets: (el) => this.accept(key, el as GridItemHTMLElement),
+            acceptWidgets: (el) => el instanceof HTMLElement && this.accept(key, el),
             subGridDynamic: false,
             draggable: {
                 handle: this.context.draggableHandleClassName
@@ -513,8 +513,13 @@ class GridStackCanvas extends React.PureComponent {
                 this.active.cancelled = true;
             }
         };
+        const engine = grid.engine;
+        if (!(engine instanceof DashKitEngine)) {
+            throw new Error('DashKitGridStack: incorrect native grid engine');
+        }
         const record: GridRecord = {
             grid,
+            engine,
             wrapper,
             root,
             properties,
@@ -594,7 +599,10 @@ class GridStackCanvas extends React.PureComponent {
         if (container) {
             // Descendant handles and widget bodies must never start an ancestor drag.
             const ownSurface = (event: Event) => {
-                if ((event.target as Element).closest('.grid-stack-item') !== el) {
+                if (
+                    !(event.target instanceof Element) ||
+                    event.target.closest('.grid-stack-item') !== el
+                ) {
                     event.stopImmediatePropagation();
                 }
             };
@@ -607,7 +615,7 @@ class GridStackCanvas extends React.PureComponent {
         this.hosts.set(id, host);
         return host;
     }
-    private attach(id: string, entry: Omit<ConfigLayout, 'i'>, container = false) {
+    private attach(id: string, entry: Omit<WidgetLayout, 'i'>, container = false) {
         const key = getGridKey(entry);
         const record = this.grids.get(key);
         const previous = this.hosts.get(id);
@@ -625,15 +633,14 @@ class GridStackCanvas extends React.PureComponent {
             this.grids.get(host.key)?.grid.removeWidget(host.el, false, false);
             host.key = key;
         }
-        const constraints = entry as Partial<WidgetLayout>;
         const inheritedConstraints =
             entry.containerId && !container
                 ? this.convertConstraints(
-                      constraints,
+                      entry,
                       this.grids.get(`zone:${entry.parent || DEFAULT_GROUP}`) || record,
                       record,
                   )
-                : constraints;
+                : entry;
         const node = {
             id,
             x: entry.x,
@@ -642,9 +649,9 @@ class GridStackCanvas extends React.PureComponent {
             h: entry.h,
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.
-            minH: this.autoHeightItems.has(id) ? constraints.minH : inheritedConstraints.minH,
+            minH: this.autoHeightItems.has(id) ? entry.minH : inheritedConstraints.minH,
             maxW: inheritedConstraints.maxW,
-            maxH: this.autoHeightItems.has(id) ? constraints.maxH : inheritedConstraints.maxH,
+            maxH: this.autoHeightItems.has(id) ? entry.maxH : inheritedConstraints.maxH,
         };
         if (host.el.parentElement !== record.root || host.el.gridstackNode?.grid !== record.grid) {
             const owner = host.el.gridstackNode?.grid;
@@ -658,6 +665,7 @@ class GridStackCanvas extends React.PureComponent {
         const current = host.el.gridstackNode;
         if (
             Object.entries(node).some(
+                // SAFETY: Object.entries only enumerates keys of the node literal above.
                 ([field, value]) => current?.[field as keyof typeof node] !== value,
             )
         ) {
@@ -666,31 +674,21 @@ class GridStackCanvas extends React.PureComponent {
         return host;
     }
     private validateGeometry(config: Config, measured = false) {
-        const rootGrids = Object.fromEntries(
-            [...this.roots]
-                .map(([key, wrapper]) => {
-                    const gridProperties = this.getProperties(key);
-                    const previous = this.grids.get(key)?.geometry;
-                    return [
-                        key.slice(5),
-                        {
-                            width:
-                                gridProperties.width ??
-                                (wrapper.clientWidth ||
-                                    (previous
-                                        ? previous.stepX * previous.cols +
-                                          2 * previous.paddingX -
-                                          previous.gapX
-                                        : 0)),
-                            gridProperties,
-                        },
-                    ] as const;
-                })
-                .filter(([, {width}]) => width > 0),
-        );
+        const rootGrids = new Map<string, {width: number; gridProperties: GridProperties}>();
+        for (const [key, wrapper] of this.roots) {
+            const gridProperties = this.getProperties(key);
+            const previous = this.grids.get(key)?.geometry;
+            const previousWidth = previous
+                ? previous.stepX * previous.cols + 2 * previous.paddingX - previous.gapX
+                : 0;
+            const width = gridProperties.width ?? (wrapper.clientWidth || previousWidth);
+            if (width > 0) {
+                rootGrids.set(key.slice(5), {width, gridProperties});
+            }
+        }
         const {rows, containers} = resolveLayout(config.layout);
 
-        for (const [id, root] of Object.entries(rootGrids)) {
+        for (const [id, root] of rootGrids) {
             if (!containers.some((entry) => (entry.parent || DEFAULT_GROUP) === id)) {
                 continue;
             }
@@ -759,14 +757,13 @@ class GridStackCanvas extends React.PureComponent {
         const {containers, widgets: activeLayout} = this.resolvedLayout;
         const before = this.renderKey();
         try {
-            const replaced = [...this.grids]
-                .filter(
-                    ([key, record]) =>
-                        !record.containerId &&
-                        (this.roots.get(key) !== record.wrapper ||
-                            record.wrapper.firstElementChild !== record.root),
-                )
-                .map(([, record]) => record.root);
+            const replaced = [...this.grids].flatMap(([key, record]) =>
+                !record.containerId &&
+                (this.roots.get(key) !== record.wrapper ||
+                    record.wrapper.firstElementChild !== record.root)
+                    ? [record.root]
+                    : [],
+            );
             [...this.grids]
                 .sort(([, a], [, b]) => gridDepth(b) - gridDepth(a))
                 .forEach(([key, record]) => {
@@ -788,13 +785,17 @@ class GridStackCanvas extends React.PureComponent {
                 });
             this.roots.forEach((wrapper, key) => {
                 if (!this.grids.has(key)) {
-                    this.createGrid(key, wrapper, wrapper.firstElementChild as HTMLElement);
+                    const root = wrapper.firstElementChild;
+                    if (!(root instanceof HTMLElement)) {
+                        throw new Error('DashKitGridStack: missing native root element');
+                    }
+                    this.createGrid(key, wrapper, root);
                 }
                 this.updateGrid(requireValue(this.grids.get(key), 'grid record'), key);
             });
-            this.grids.forEach(({grid: gridInput}) => {
-                const grid = gridInput;
-                (grid.engine as DashKitEngine).restoring = true;
+            this.grids.forEach((record) => {
+                const {engine} = record;
+                engine.restoring = true;
             });
             const pending = [...containers];
             const placedContainers = new Set<string>();
@@ -819,7 +820,7 @@ class GridStackCanvas extends React.PureComponent {
                         host.content.appendChild(wrapper);
                         const child = this.createGrid(key, wrapper, root);
                         this.updateGrid(child, key);
-                        (child.grid.engine as DashKitEngine).restoring = true;
+                        child.engine.restoring = true;
                     }
                     const child = requireValue(this.grids.get(key), 'grid record');
                     child.grid.parentGridNode = host.el.gridstackNode;
@@ -875,8 +876,8 @@ class GridStackCanvas extends React.PureComponent {
             });
             // Restore packing must match gestures so unrelated widgets do not jump on the next edit.
             const autoheightWidgets = new Set(this.context.adjustedLayoutIds);
-            this.grids.forEach(({grid, containerId}) => {
-                const engine = grid.engine as DashKitEngine;
+            this.grids.forEach((record) => {
+                const {engine, containerId} = record;
                 engine.restoring = false;
                 // Previous IDs keep the reset's final reflow before adjustment ends.
                 const fits = reflowAutoheight(
@@ -910,9 +911,9 @@ class GridStackCanvas extends React.PureComponent {
                 });
             this.hosts.forEach((_host, id) => this.syncDragHandle(id));
         } finally {
-            this.grids.forEach(({grid: gridInput}) => {
-                const grid = gridInput;
-                (grid.engine as DashKitEngine).restoring = false;
+            this.grids.forEach((record) => {
+                const {engine} = record;
+                engine.restoring = false;
             });
             this.syncing = false;
             this.appliedContext = this.context;
@@ -944,7 +945,7 @@ class GridStackCanvas extends React.PureComponent {
         record.root.style.left = `${paddingX}px`;
         record.root.style.top = `${paddingY}px`;
         record.root.style.width = `${Math.max(0, width - 2 * paddingX + gapX)}px`;
-        const engine = record.grid.engine as DashKitEngine;
+        const {engine} = record;
         engine.mode = getEngineMode(properties);
         engine.column = properties.cols;
         engine.maxRow = Number.isFinite(properties.maxRows)
@@ -970,11 +971,11 @@ class GridStackCanvas extends React.PureComponent {
             record.grid.enableResize(canResize, false);
         }
         record.grid.engine.nodes.forEach((node) => {
-            // The runtime accepts handles via option; its published DDKey union omits it.
             if (GridStack.getDD().isResizable(requireValue(node.el, 'native node element'))) {
                 GridStack.getDD().resizable(
                     requireValue(node.el, 'native node element'),
                     'option',
+                    // SAFETY: The runtime accepts handles via option, but DDKey omits it.
                     'handles' as Parameters<ReturnType<typeof GridStack.getDD>['resizable']>[2],
                     handles,
                 );
@@ -1115,7 +1116,10 @@ class GridStackCanvas extends React.PureComponent {
             return false;
         }
         const id = el.dataset.dashkitId;
-        const host = this.hosts.get(id as string);
+        if (id === undefined) {
+            return false;
+        }
+        const host = this.hosts.get(id);
         const {containers} = this.resolvedLayout;
         const container = containers.find((entry) => entry.id === id);
         if (
@@ -1133,7 +1137,7 @@ class GridStackCanvas extends React.PureComponent {
             return false;
         }
         const source = this.grids.get(this.active?.sourceKey || host.key);
-        const engine = record.grid.engine as DashKitEngine;
+        const {engine} = record;
         engine.dropSize = undefined;
         const converted = this.convertedDropSize(
             requireValue(id, 'widget id'),
@@ -1171,15 +1175,16 @@ class GridStackCanvas extends React.PureComponent {
                   ),
               )
             : [requireValue(item, 'widget config')];
-        const destinationContainers = liveContainers?.map((entry) =>
-            descendants?.has(entry.id)
-                ? {
-                      ...entry,
-                      parent: record.parent,
-                      ...(entry.id === id ? {...converted, containerId: record.containerId} : {}),
-                  }
-                : entry,
-        );
+        const destinationContainers = liveContainers.map((entry) => {
+            if (!descendants?.has(entry.id)) {
+                return entry;
+            }
+            const proposed = {...entry, parent: record.parent};
+            if (entry.id === id) {
+                Object.assign(proposed, converted, {containerId: record.containerId});
+            }
+            return proposed;
+        });
         const accepted = candidates.every((candidate) => {
             const entry = requireValue(
                 layout.find(({i}) => i === candidate.id),
@@ -1196,7 +1201,7 @@ class GridStackCanvas extends React.PureComponent {
                 : record.properties;
             return (
                 this.context.onDropDragOver(
-                    {} as Parameters<DashKitCtxShape['onDropDragOver']>[0],
+                    undefined,
                     record.parent,
                     properties,
                     rows.filter(
@@ -1205,7 +1210,9 @@ class GridStackCanvas extends React.PureComponent {
                             row.i !== TEMPORARY_ITEM_ID &&
                             (!container || row.i !== candidate.id),
                     ),
-                    {type: candidate.type, ...entry, ...(container ? {} : converted)},
+                    container
+                        ? {type: candidate.type, ...entry}
+                        : {type: candidate.type, ...entry, ...converted},
                     undefined,
                     containerId,
                 ) !== false
@@ -1219,8 +1226,8 @@ class GridStackCanvas extends React.PureComponent {
             return;
         }
         this.clearPreview();
-        for (const {grid} of this.grids.values()) {
-            (grid.engine as DashKitEngine).dropSize = undefined;
+        for (const {engine} of this.grids.values()) {
+            engine.dropSize = undefined;
         }
         const id = requireValue(el.dataset.dashkitId, 'gesture widget id');
         const node = requireValue(el.gridstackNode, 'gesture native node');
@@ -1334,8 +1341,8 @@ class GridStackCanvas extends React.PureComponent {
             try {
                 this.finishGesture(event, el);
             } finally {
-                for (const {grid} of this.grids.values()) {
-                    (grid.engine as DashKitEngine).dropSize = undefined;
+                for (const {engine} of this.grids.values()) {
+                    engine.dropSize = undefined;
                 }
                 this.active = undefined;
                 this.forceUpdate();
@@ -1485,7 +1492,7 @@ class GridStackCanvas extends React.PureComponent {
         }
         const layout = this.readDocument();
         const sizes = this.context.onDropDragOver(
-            event as unknown as Parameters<DashKitCtxShape['onDropDragOver']>[0],
+            event,
             record.parent,
             record.properties,
             layout.filter(
@@ -1512,7 +1519,7 @@ class GridStackCanvas extends React.PureComponent {
         if (this.hosts.get(TEMPORARY_ITEM_ID)?.key !== getGridKey(entry)) {
             this.clearPreview();
         }
-        const engine = record.grid.engine as DashKitEngine;
+        const {engine} = record;
         if (!engine.willItFit({id: entry.i, ...entry})) {
             this.clearPreview();
             return;
@@ -1546,7 +1553,7 @@ class GridStackCanvas extends React.PureComponent {
     private paletteEntry(
         record: GridRecord,
         event: DragEvent,
-        sizes: Exclude<ReturnType<DashKitCtxShape['onDropDragOver']>, false>,
+        sizes: Exclude<ReturnType<DashKitContextValue['onDropDragOver']>, false>,
     ) {
         const rect = record.root.getBoundingClientRect();
         const scaleX = record.root.clientWidth ? rect.width / record.root.clientWidth : 1;
@@ -1628,7 +1635,10 @@ class GridStackCanvas extends React.PureComponent {
         }
     };
     private paletteLeave = (event: DragEvent) => {
-        const root = event.currentTarget as HTMLElement;
+        const root = event.currentTarget;
+        if (!(root instanceof HTMLElement)) {
+            return;
+        }
         // WebKit can emit a null relatedTarget when the preview appears beneath the pointer.
         const over = document.elementFromPoint(event.clientX, event.clientY);
         if (!over || !root.contains(over)) {
@@ -1641,9 +1651,9 @@ class GridStackCanvas extends React.PureComponent {
         }
         const host = this.hosts.get(TEMPORARY_ITEM_ID);
         if (host) {
-            const grid = this.grids.get(host.key)?.grid;
-            if (grid) {
-                const engine = grid.engine as DashKitEngine;
+            const record = this.grids.get(host.key);
+            if (record) {
+                const {grid, engine} = record;
                 const restoring = engine.restoring;
                 engine.restoring = true;
                 try {
@@ -1696,21 +1706,29 @@ class GridStackCanvas extends React.PureComponent {
                     const engine = requireValue(
                         this.grids.get(getGridKey(entry)),
                         'containing grid',
-                    ).grid.engine as DashKitEngine;
+                    ).engine;
                     const proposal = new DashKitEngine({
                         column: engine.column,
                         maxRow: remaining + entry.y,
                         float: true,
                         nodes: engine.nodes.map((node) => {
                             const saved = this.context.layout.find(({i}) => i === node.id);
-                            return {
-                                ...node,
-                                ...(saved ? {x: saved.x, y: saved.y, w: saved.w, h: saved.h} : {}),
-                                ...(node.id === widgetId ? adjusted : {}),
-                                el: undefined,
-                                grid: undefined,
-                                subGrid: undefined,
-                            };
+                            const next = {...node};
+                            if (saved) {
+                                Object.assign(next, {
+                                    x: saved.x,
+                                    y: saved.y,
+                                    w: saved.w,
+                                    h: saved.h,
+                                });
+                            }
+                            if (node.id === widgetId) {
+                                Object.assign(next, adjusted);
+                            }
+                            next.el = undefined;
+                            next.grid = undefined;
+                            next.subGrid = undefined;
+                            return next;
                         }),
                     });
                     proposal.mode = engine.mode;
