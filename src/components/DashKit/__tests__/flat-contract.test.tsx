@@ -1708,24 +1708,22 @@ describe.each([
                 items: global ? [b] : [a, b],
                 globalItems: global ? [a] : [],
                 layout,
-                ...(nested
-                    ? {
-                          layoutVersion: 2,
-                          containers: [
-                              {
-                                  id: 'box',
-                                  x: 0,
-                                  y: 0,
-                                  w: 12,
-                                  h: 6,
-                                  padding: [0, 0, 0, 0],
-                                  gap: [0, 0],
-                                  grid: {cols: 12, rowHeight: 20, compactType: null},
-                              },
-                          ],
-                      }
-                    : {}),
             };
+            if (nested) {
+                original.items.push({id: 'box', type: 'group', namespace: 'default', data: {}});
+                original.layout.push({
+                    i: 'box',
+                    x: 0,
+                    y: 0,
+                    w: 12,
+                    h: 6,
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 12, rowHeight: 20, compactType: null},
+                    },
+                });
+            }
             const state: ItemsStateAndParams = {
                 a: {params: {value: ['a']}},
                 b: {params: {value: ['b'], removedOnly: ['stale']}},
@@ -1740,9 +1738,9 @@ describe.each([
                 id: 'a',
                 itemsStateAndParams: state,
             });
-            expect(result.config.items).toEqual([b]);
+            expect(result.config.items).toEqual(original.items.filter(({id}) => id !== 'a'));
             expect(result.config.globalItems).toEqual([]);
-            expect(result.config.layout).toEqual([layout[0]]);
+            expect(result.config.layout).toEqual(original.layout.filter(({i}) => i !== 'a'));
             expect(result.config.connections).toEqual([{from: 'b', to: 'b', kind: 'ignore'}]);
             expect(result.config.aliases).toEqual(original.aliases);
             expect(result.itemsStateAndParams).toEqual({

@@ -2,21 +2,20 @@ import React from 'react';
 
 import {DEFAULT_NAMESPACE} from '../../constants/common';
 import {withContext} from '../../hocs/withContext';
-import type {Config, GridStackContainer} from '../../shared';
+import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
+import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
 import type {AddConfigItem, AddNewItemOptions, DashKitGroup, SetConfigItem} from '../../typings';
 import {UpdateManager} from '../../utils/update-manager';
 import {DashKitBase, _emitSymbol} from '../DashKit/DashKitBase';
 import {registerManager} from '../DashKit/registration';
 import {DashKitDnDWrapper} from '../DashKitDnDWrapper/DashKitDnDWrapper';
 
-import {AutoColumnsContext, GridStackLayout} from './GridStackLayout';
-import {configIds, getGridKey, validateConfig, validateGrid, validateLayout} from './document';
+import {GridStackLayout} from './GridStackLayout';
+import {getGridKey, resolveLayout, validateConfig, validateGrid, validateLayout} from './document';
 import {DashKitEngine} from './engine';
 import {getEngineMode, getGridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
-import type {DashKitGridStackProps, GridStackChangeEvent} from './types';
-import {prepareUnifiedLayout} from './unified-layout-prototype';
 
 const GridStackView = withContext(GridStackLayout, gridStackLayoutAdapter);
 
@@ -25,18 +24,18 @@ export class DashKitGridStack extends DashKitBase {
         newLayoutItem,
         layout,
         groups,
-        containers,
     }: {
         newLayoutItem?: Config['layout'][number];
         layout: Config['layout'];
         groups?: DashKitGroup[];
-        containers?: GridStackContainer[];
     }) {
-        const result = [...layout, ...(newLayoutItem ? [newLayoutItem] : [])].map((entry) => ({
-            ...entry,
-        }));
-        validateLayout(result, containers, groups);
-        const keys = new Set(result.map(getGridKey));
+        const rows = newLayoutItem ? [...layout, newLayoutItem] : layout;
+
+        const {widgets, containers} = validateLayout(rows, groups);
+        const keys = new Set(widgets.map(getGridKey));
+        const reflowed = new Map<string, Pick<ConfigLayout, 'x' | 'y' | 'w' | 'h'>>();
+
+        this.validateNestedLayout(rows, groups);
         keys.forEach((key) => {
             const props = getGridProperties(key, registerManager.gridLayout, groups, containers);
             validateGrid(props);
@@ -46,12 +45,11 @@ export class DashKitGridStack extends DashKitBase {
                 float: true,
             });
             engine.mode = getEngineMode(props);
-            const entries = result.filter((entry) => getGridKey(entry) === key);
-            this.validateNestedLayout(entries, groups, containers);
+            const entries = widgets.filter((entry) => getGridKey(entry) === key);
             engine.batchUpdate();
-            // Reflow returns widgets only, so descriptors are immovable collision footprints.
+            // Group hosts are immovable collision footprints during widget reflow.
             containers
-                ?.filter((entry) => getGridKey(entry) === key)
+                .filter((entry) => getGridKey(entry) === key)
                 .forEach(({id, x, y, w, h}) => engine.addNode({id, x, y, w, h, locked: true}));
             const prioritized = newLayoutItem
                 ? [
@@ -59,17 +57,28 @@ export class DashKitGridStack extends DashKitBase {
                       ...entries.filter(({i}) => i !== newLayoutItem.i),
                   ]
                 : entries;
-            prioritized.forEach((entry) => engine.addNode({id: entry.i, ...entry}));
+            prioritized.forEach(({i, subGrid: _subGrid, ...entry}) =>
+                engine.addNode({id: i, ...entry}),
+            );
             engine.batchUpdate(false);
             entries.forEach((entry) => {
                 const node = requireValue(
                     engine.nodes.find((candidate) => candidate.id === entry.i),
                     'reflowed widget node',
                 );
-                Object.assign(entry, {x: node.x, y: node.y, w: node.w, h: node.h});
+                const {x, y, w, h} = node;
+
+                reflowed.set(entry.i, {
+                    x: requireValue(x, 'reflowed x'),
+                    y: requireValue(y, 'reflowed y'),
+                    w: requireValue(w, 'reflowed width'),
+                    h: requireValue(h, 'reflowed height'),
+                });
             });
         });
-        this.validateNestedLayout(result, groups, containers);
+        const result = rows.map((entry) => ({...entry, ...reflowed.get(entry.i)}));
+
+        this.validateNestedLayout(result, groups);
         return result;
     }
 
@@ -86,7 +95,7 @@ export class DashKitGridStack extends DashKitBase {
         options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'>;
         groups?: DashKitGroup[];
     }): Config {
-        validateConfig(config, groups);
+        const {rows, containers} = validateConfig(config, groups);
         if (item.id) {
             const result = UpdateManager.editItem({
                 item,
@@ -94,21 +103,24 @@ export class DashKitGridStack extends DashKitBase {
                 config,
                 options: {
                     ...options,
-                    excludeIds: [...(options.excludeIds || []), ...configIds(config)],
+                    excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
                 },
             });
             validateConfig(result, groups);
-            this.validateNestedLayout(result.layout, groups, result.containers);
+            this.validateNestedLayout(result.layout, groups);
             return result;
         }
         const addition = item as AddConfigItem;
-        const plugin = registerManager.getItem(item.type);
-        const layout = {...plugin.defaultLayout, ...addition.layout};
+        const defaults = addition.layout?.subGrid
+            ? {x: 0, y: NaN, w: NaN, h: NaN}
+            : registerManager.getItem(item.type).defaultLayout;
+        const layout = {...defaults, ...addition.layout};
+
         const props = getGridProperties(
             getGridKey(layout),
             registerManager.gridLayout,
             groups,
-            config.containers,
+            containers,
         );
         const needsReflow =
             Boolean(options.updateLayout) ||
@@ -117,13 +129,13 @@ export class DashKitGridStack extends DashKitBase {
         layout.w = Number.isFinite(layout.w) ? layout.w : props.cols;
         layout.y = Number.isFinite(layout.y)
             ? layout.y
-            : [...config.layout, ...(config.containers || [])]
+            : rows
                   .filter((entry) => getGridKey(entry) === getGridKey(layout))
                   .reduce((bottom, entry) => Math.max(bottom, entry.y + entry.h), 0);
         if (props.compactType === 'horizontal-nowrap') {
             const available =
                 props.cols -
-                [...config.layout, ...(config.containers || [])]
+                rows
                     .filter((entry) => getGridKey(entry) === getGridKey(layout))
                     .reduce((sum, entry) => sum + entry.w, 0);
             if (available < (layout.minW || 1)) {
@@ -141,7 +153,7 @@ export class DashKitGridStack extends DashKitBase {
             options: {
                 ...options,
                 reflowLayoutOptions: undefined,
-                excludeIds: [...(options.excludeIds || []), ...configIds(config)],
+                excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
             },
         });
         const result = needsReflow
@@ -155,116 +167,67 @@ export class DashKitGridStack extends DashKitBase {
                           (entry) => !config.layout.some(({i}) => i === entry.i),
                       ),
                       groups,
-                      containers: config.containers,
                   }),
               }
             : next;
         validateConfig(result, groups);
-        this.validateNestedLayout(result.layout, groups, result.containers);
+        this.validateNestedLayout(result.layout, groups);
         return result;
     }
 
     static removeItem(options: {
         id: string;
         config: Config;
-        itemsStateAndParams: NonNullable<DashKitGridStackProps['itemsStateAndParams']>;
+        itemsStateAndParams: ItemsStateAndParams;
     }) {
-        validateConfig(options.config);
-        const container = options.config.containers?.find((entry) => entry.id === options.id);
-        if (container) {
-            if (
-                options.config.layout.some((entry) => entry.containerId === options.id) ||
-                options.config.containers?.some((entry) => entry.containerId === options.id)
-            ) {
-                throw new Error(
-                    `DashKitGridStack: move or remove children before removing container "${options.id}"`,
-                );
-            }
-            return {
-                config: {
-                    ...options.config,
-                    containers: options.config.containers?.filter(
-                        (entry) => entry.id !== options.id,
-                    ),
-                },
-                itemsStateAndParams: options.itemsStateAndParams,
-            };
+        const {config, id} = options;
+
+        validateConfig(config);
+
+        if (config.layout.some((entry) => entry.containerId === id)) {
+            throw new Error(
+                `DashKitGridStack: move or remove children before removing container "${id}"`,
+            );
         }
-        if (
-            ![...options.config.items, ...(options.config.globalItems || [])].some(
-                (entry) => entry.id === options.id,
-            )
-        ) {
-            throw new Error(`DashKitGridStack: unknown item "${options.id}"`);
+
+        if (!getAllConfigItems(config).some((entry) => entry.id === id)) {
+            throw new Error(`DashKitGridStack: unknown item "${id}"`);
         }
+
         return UpdateManager.removeItem(options);
     }
 
-    private static validateNestedLayout(
-        layout: Config['layout'],
-        groups?: DashKitGroup[],
-        containers?: GridStackContainer[],
-    ) {
-        [...layout, ...(containers || []).map(({id, ...entry}) => ({i: id, ...entry}))]
-            .filter((entry) => entry.containerId)
-            .forEach((entry) => {
-                const props = getGridProperties(
-                    getGridKey(entry),
-                    registerManager.gridLayout,
-                    groups,
-                    containers,
+    private static validateNestedLayout(layout: Config['layout'], groups?: DashKitGroup[]) {
+        const {rows, containers} = resolveLayout(layout);
+
+        rows.filter((entry) => entry.containerId).forEach((entry) => {
+            const props = getGridProperties(
+                getGridKey(entry),
+                registerManager.gridLayout,
+                groups,
+                containers,
+            );
+            if (
+                entry.y + entry.h > requireValue(props.maxRows, 'props.maxRows') + 1e-7 ||
+                entry.x + entry.w > requireValue(props.cols, 'props.cols')
+            ) {
+                throw new Error(
+                    `DashKitGridStack: child "${entry.i}" exceeds its container content bounds`,
                 );
-                if (
-                    entry.y + entry.h > requireValue(props.maxRows, 'props.maxRows') + 1e-7 ||
-                    entry.x + entry.w > requireValue(props.cols, 'props.cols')
-                ) {
-                    throw new Error(
-                        `DashKitGridStack: child "${entry.i}" exceeds its container content bounds`,
-                    );
-                }
-            });
-    }
-
-    declare props: DashKitGridStackProps & typeof DashKitBase.defaultProps;
-
-    /**
-     * @experimental This API can change in minor releases.
-     * @param eventName Event name.
-     * @param handler Event handler.
-     * @returns Unsubscribe callback.
-     */
-    override on<T extends 'change'>(eventName: T, handler: (event: GridStackChangeEvent) => void) {
-        return super.on(eventName, handler);
+            }
+        });
     }
 
     render() {
-        const unified = prepareUnifiedLayout(this.props.config);
-        const config = unified?.internal ?? this.props.config;
+        validateConfig(this.props.config, this.props.groups);
 
-        validateConfig(config, this.props.groups);
         const content = (
-            <AutoColumnsContext.Provider value={unified?.autoColumns}>
-                <GridStackView
-                    {...this.props}
-                    registerManager={registerManager}
-                    forwardedMetaRef={this.metaRef}
-                    config={config}
-                    onChange={
-                        unified
-                            ? (data) =>
-                                  this.props.onChange({
-                                      ...data,
-                                      config: unified.restore(data.config),
-                                  })
-                            : this.props.onChange
-                    }
-                    emitDashKitEvent={
-                        unified
-                            ? (name, event) => this[_emitSymbol](name, unified.restoreEvent(event))
-                            : this[_emitSymbol]
-                    }
-                />
-            </AutoColumnsContext.Provider>
+            <GridStackView
+                {...this.props}
+                registerManager={registerManager}
+                forwardedMetaRef={this.metaRef}
+                emitDashKitEvent={this[_emitSymbol]}
+            />
         );
 
         return !this.context && this.props.groups ? (
@@ -274,5 +237,3 @@ export class DashKitGridStack extends DashKitBase {
         );
     }
 }
-
-export type {DashKitGridStackProps, GridStackConfig, GridStackContainer} from './types';

@@ -2,8 +2,10 @@ import React from 'react';
 
 import type {Meta, StoryFn} from '@storybook/react';
 
+import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
+import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
-import type {Config, LayoutContainer} from '../../../src/shared';
+import type {Config} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
 
 let identity = 0;
@@ -29,29 +31,32 @@ DashKitGridStack.reloadPlugins({
     defaultLayout: {w: 100, h: 70, minW: 1, minH: 1},
     renderer: (props, ref) => <Widget {...props} ref={ref} />,
 });
-const panel: LayoutContainer = {
-    id: 'panel',
+const panel: GroupRow = {
+    i: 'panel',
     x: 0,
     y: 0,
     w: 400,
     h: 280,
-    padding: [10, 10, 10, 10],
-    gap: [0, 0],
-    grid: {cols: 380, rowHeight: 1, compactType: null},
-};
-const initial: Config = {
-    salt: 'contained',
-    counter: 1,
-    aliases: {},
-    connections: [],
-    layoutVersion: 2,
-    containers: [panel],
-    items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
-    layout: [
-        {i: 'a', containerId: 'panel', x: 20, y: 20, w: 100, h: 70},
-        {i: 'b', x: 450, y: 20, w: 100, h: 70},
-    ],
-};
+    subGrid: {
+        padding: [10, 10, 10, 10],
+        gap: [0, 0],
+        grid: {cols: 380, rowHeight: 1, compactType: null},
+    },
+} satisfies GroupRow;
+const initial: Config = withGroupRows(
+    {
+        salt: 'contained',
+        counter: 1,
+        aliases: {},
+        connections: [],
+        items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
+        layout: [
+            {i: 'a', containerId: 'panel', x: 20, y: 20, w: 100, h: 70},
+            {i: 'b', x: 450, y: 20, w: 100, h: 70},
+        ],
+    },
+    [panel],
+);
 const groups: DashKitGroup[] = [
     {
         gridProperties: () => ({
@@ -77,7 +82,10 @@ function ControlledNesting({customHandle = false}: {customHandle?: boolean}) {
                 onClick={() =>
                     setConfig({
                         ...initial,
-                        layout: [{i: 'a', x: 40, y: 320, w: 100, h: 70}, initial.layout[1]],
+                        layout: [
+                            {i: 'a', x: 40, y: 320, w: 100, h: 70},
+                            ...initial.layout.slice(1),
+                        ],
                     })
                 }
             >

@@ -31,7 +31,6 @@ export default class MobileLayout extends React.PureComponent<
     sortedLayoutItems: Record<string, ReturnType<typeof getSortedConfigItems>> | null = null;
 
     _memoLayout = this.context.layout;
-    _memoContainers = this.context.config.containers;
     _memoItems = this.context.configItems;
     _memoForwardedPluginRef = new Map<string, (refObject: PluginRef) => void>();
     _memoAdjustWidgetLayout: Record<string, (props: {needSetDefault?: boolean}) => void> = {};
@@ -127,18 +126,15 @@ export default class MobileLayout extends React.PureComponent<
     }
 
     getSortedLayoutItems() {
-        const nested = this.context.config.containers?.length || this._memoContainers?.length;
         if (
             this.sortedLayoutItems &&
             this.context.layout === this._memoLayout &&
-            this.context.configItems === this._memoItems &&
-            (!nested || this.context.config.containers === this._memoContainers)
+            this.context.configItems === this._memoItems
         ) {
             return this.sortedLayoutItems;
         }
 
         this._memoLayout = this.context.layout;
-        this._memoContainers = this.context.config.containers;
         this._memoItems = this.context.configItems;
 
         const hasOrderId = Boolean(this.context.configItems.find((item) => item.orderId));

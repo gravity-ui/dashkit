@@ -9,7 +9,6 @@ import type {
     ConfigLayout,
     DraggedOverItem,
     GlobalParams,
-    GridStackContainer,
     ItemDragProps,
     ItemParams,
     ItemState,
@@ -41,7 +40,6 @@ export type DashkitPropsPassedToCtx = Pick<
 
 export type TemporaryLayout = {
     data: ConfigLayout[];
-    containers?: GridStackContainer[];
     dragProps: ItemDragProps;
 };
 
@@ -56,9 +54,8 @@ export type DashKitCtxShape = DashkitPropsPassedToCtx & {
     externalLayoutRevision: number;
     configItems: ConfigItem[];
     layout: ConfigLayout[];
-    containers?: GridStackContainer[];
     adjustedLayoutIds: string[];
-    layoutChange: (layout: ConfigLayout[], containers?: GridStackContainer[]) => void;
+    layoutChange: (layout: ConfigLayout[]) => void;
     temporaryLayout: TemporaryLayout | null;
     memorizeOriginalLayout: (
         widgetId: string,
@@ -81,12 +78,7 @@ export type DashKitCtxShape = DashkitPropsPassedToCtx & {
         data: {silentLoading: boolean; noVeil: boolean},
     ) => void;
 
-    onDrop: (
-        newLayout: ConfigLayout[],
-        item: ConfigLayout,
-        e?: MouseEvent,
-        containers?: GridStackContainer[],
-    ) => void;
+    onDrop: (newLayout: ConfigLayout[], item: ConfigLayout, e?: MouseEvent) => void;
     onDropDragOver: (
         e: DragOverEvent,
         group: string | undefined,

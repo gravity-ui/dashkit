@@ -25,6 +25,8 @@ import type {Config} from '../../../shared';
 import type {DashKitEventMap, DashKitLayoutPatch} from '../../../typings';
 import {emitDashKitChangeEvent} from '../../../utils';
 import {DashKit, _emitSymbol} from '../../DashKit';
+import {withGroupRows} from '../../GridStack/__tests__/group-fixture';
+import type {GroupRow} from '../../GridStack/__tests__/group-fixture';
 
 const TEST_CONFIG: Config = {
     salt: 'test',
@@ -130,21 +132,23 @@ describe('DashKit change event — onChange gate', () => {
 
     it('preserves container-only changes and layout additions, removals and order changes', () => {
         const container = {
-            id: 'box',
+            i: 'box',
             x: 0,
             y: 0,
             w: 12,
             h: 10,
-            padding: [0, 0, 0, 0] as [number, number, number, number],
-            gap: [0, 0] as [number, number],
-            grid: {cols: 12, rowHeight: 18, compactType: null},
-        };
+            subGrid: {
+                padding: [0, 0, 0, 0],
+                gap: [0, 0],
+                grid: {cols: 12, rowHeight: 18, compactType: null},
+            },
+        } satisfies GroupRow;
         const second = {...TEST_CONFIG.layout[0], i: 'item2', x: 4};
         for (const [previous, next] of [
-            [TEST_CONFIG, {...TEST_CONFIG, containers: [container]}],
+            [TEST_CONFIG, withGroupRows({...TEST_CONFIG}, [container])],
             [
-                {...TEST_CONFIG, containers: [container]},
-                {...TEST_CONFIG, containers: [{...container, x: 1}]},
+                withGroupRows({...TEST_CONFIG}, [container]),
+                withGroupRows({...TEST_CONFIG}, [{...container, x: 1}]),
             ],
             [TEST_CONFIG, {...TEST_CONFIG, layout: [...TEST_CONFIG.layout, second]}],
             [TEST_CONFIG, {...TEST_CONFIG, layout: []}],

@@ -1,9 +1,13 @@
 /** @jest-environment jsdom */
-import type {Config, ConfigLayout, GridStackContainer} from '../../../shared';
+
+import type {Config, ConfigLayout} from '../../../shared';
 import type {CompactType, DashKitGroup} from '../../../typings';
 import {DashKit} from '../../DashKit/DashKit';
 import {DashKitGridStack} from '../DashKitGridStack';
 import {DashKitEngine} from '../engine';
+
+import {groupRows, withGroupRows} from './group-fixture';
+import type {GroupRow} from './group-fixture';
 
 const type = 'gridstack-static-boundaries';
 DashKitGridStack.reloadPlugins({
@@ -14,30 +18,27 @@ DashKitGridStack.reloadPlugins({
 const groups = (compactType: CompactType): DashKitGroup[] => [
     {gridProperties: () => ({cols: 12, compactType})},
 ];
-const box: GridStackContainer = {
-    id: 'box',
+const box: GroupRow = {
+    i: 'box',
     x: 0,
     y: 0,
     w: 12,
     h: 6,
-    padding: [0, 0, 0, 0],
-    gap: [0, 0],
-    grid: {cols: 12, rowHeight: 18, compactType: null},
-};
-const config: Config = {
-    salt: 'statics',
-    counter: 1,
-    items: [],
-    layout: [],
-    aliases: {},
-    connections: [],
-    containers: [box],
-};
+    subGrid: {
+        padding: [0, 0, 0, 0],
+        gap: [0, 0],
+        grid: {cols: 12, rowHeight: 18, compactType: null},
+    },
+} satisfies GroupRow;
+const config: Config = withGroupRows(
+    {salt: 'statics', counter: 1, items: [], layout: [], aliases: {}, connections: []},
+    [box],
+);
 const rects = (layout: ConfigLayout[]) => layout.map(({i, x, y, w, h}) => ({i, x, y, w, h}));
 
 const child = {i: 'child', containerId: 'box', x: 1, y: 1, w: 2, h: 2};
 // Critical: yes. Invalid saved membership must fail before reflow can generate a corrupt document.
-test.each<[string, ConfigLayout[], GridStackContainer[], string]>([
+test.each<[string, ConfigLayout[], GroupRow[], string]>([
     [
         'unknown immediate membership',
         [{...child, containerId: 'missing'}],
@@ -56,7 +57,7 @@ test.each<[string, ConfigLayout[], GridStackContainer[], string]>([
         [child],
         [
             {...box, containerId: 'inner'},
-            {...box, id: 'inner', containerId: 'box'},
+            {...box, i: 'inner', containerId: 'box'} satisfies GroupRow,
         ],
         'cyclic container membership',
     ],
@@ -65,16 +66,36 @@ test.each<[string, ConfigLayout[], GridStackContainer[], string]>([
     ['widget/container collision', [{...child, i: 'box'}], [box], 'duplicate or reserved id "box"'],
     ['duplicate widgets', [child, {...child}], [box], 'duplicate or reserved id "child"'],
     ['empty membership', [{...child, containerId: ''}], [box], 'invalid containerId'],
-    ['inconsistent zone', [{...child, parent: 'other'}], [box], 'inconsistent root zone'],
-    ['reserved container', [], [{...box, id: '__default'}], 'duplicate or reserved id'],
-    ['invalid spacing', [child], [{...box, gap: [-1, 0]}], 'padding and gap'],
-    ['invalid grid', [child], [{...box, grid: {...box.grid, cols: 0}}], 'grid settings'],
+    ['inconsistent zone', [{...child, parent: 'other'}], [box], 'cannot also specify a root zone'],
+    [
+        'reserved container',
+        [],
+        [{...box, i: '__default'} satisfies GroupRow],
+        'duplicate or reserved id',
+    ],
+    [
+        'invalid spacing',
+        [child],
+        [{...box, subGrid: {...box.subGrid, gap: [-1, 0]}} satisfies GroupRow],
+        'padding and gap',
+    ],
+    [
+        'invalid grid',
+        [child],
+        [
+            {
+                ...box,
+                subGrid: {...box.subGrid, grid: {...box.subGrid.grid, cols: 0}},
+            } satisfies GroupRow,
+        ],
+        'grid settings',
+    ],
     ['invalid nested geometry', [{...child, x: -1}], [box], 'invalid finite geometry'],
 ])(
     'public reflow rejects %s before settings or engine work without changing input',
     (_name, layout, containers, error) => {
         const gridProperties = jest.fn(() => ({cols: 12}));
-        const options = {layout, containers, groups: [{gridProperties}]};
+        const options = {layout: [...layout, ...containers], groups: [{gridProperties}]};
         const before = JSON.stringify(options);
         const update = jest.spyOn(DashKitEngine.prototype, 'batchUpdate');
         try {
@@ -89,19 +110,19 @@ test.each<[string, ConfigLayout[], GridStackContainer[], string]>([
 );
 
 test('public reflow validates incoming membership and preserves valid nested fractions and descriptors', () => {
-    const inner: GridStackContainer = {
+    const inner: GroupRow = {
         ...box,
-        id: 'inner',
+        i: 'inner',
         containerId: 'box',
         h: 4,
-        padding: [4, 4, 4, 4],
-        gap: [2, 2],
-        grid: {...box.grid, maxRows: 2.75},
-    };
+        subGrid: {padding: [4, 4, 4, 4], gap: [2, 2], grid: {...box.subGrid.grid, maxRows: 2.75}},
+    } satisfies GroupRow;
     const options = {
-        layout: [{...child, containerId: 'inner', x: 0.5, y: 0.5, h: 1.5}],
+        layout: [
+            ...[{...child, containerId: 'inner', x: 0.5, y: 0.5, h: 1.5}],
+            ...[{...box, h: 10}, inner],
+        ],
         newLayoutItem: {...child, i: 'new', containerId: 'inner', x: 4, y: 0.25, h: 1.25},
-        containers: [{...box, h: 10}, inner],
         groups: groups(null),
     };
     const before = JSON.stringify(options);
@@ -110,7 +131,7 @@ test('public reflow validates incoming membership and preserves valid nested fra
         options.newLayoutItem,
     ]);
     expect(JSON.stringify(options)).toBe(before);
-    expect(options.containers[0].grid.maxRows).toBeUndefined();
+    expect(groupRows(options.layout)[0].subGrid.grid.maxRows).toBeUndefined();
     expect(() =>
         DashKitGridStack.reflowLayout({
             ...options,
@@ -136,8 +157,8 @@ test('nested setItem normalizes legitimate infinite plugin defaults before reflo
         groups: groups(null),
         options: {updateLayout: []},
     });
-    expect(next.layout[0]).toMatchObject({x: 0, y: 0, w: 12, h: 2, containerId: 'box'});
-    expect(next.containers).toEqual(config.containers);
+    expect(next.layout.at(-1)).toMatchObject({x: 0, y: 0, w: 12, h: 2, containerId: 'box'});
+    expect(groupRows(next.layout)).toEqual(groupRows(config.layout));
 });
 
 // Critical: yes. Helpers generate saved geometry; overlapping containers can hide existing content.
@@ -148,36 +169,34 @@ test('append and reflow treat empty and occupied sibling containers as immutable
         item: {type, data: {}},
         groups: groups('vertical'),
     });
-    expect(added.layout[0]).toMatchObject({x: 0, y: 6, w: 4, h: 2});
-    expect(added.containers).toEqual([box]);
+    expect(added.layout.at(-1)).toMatchObject({x: 0, y: 6, w: 4, h: 2});
+    expect(groupRows(added.layout)).toEqual([box]);
     const layout = [
         {i: 'child', containerId: 'box', x: 0, y: 0, w: 4, h: 2},
         {i: 'outside', x: 0, y: 10, w: 4, h: 2},
     ];
     expect(
-        DashKitGridStack.reflowLayout({layout, containers: [box], groups: groups('vertical')}),
-    ).toEqual([layout[0], {...layout[1], y: 6}]);
+        DashKitGridStack.reflowLayout({layout: [...layout, ...[box]], groups: groups('vertical')}),
+    ).toEqual([layout[0], {...layout[1], y: 6}, box]);
     expect(JSON.stringify(config)).toBe(before);
     const beside = {...box, w: 6};
     expect(
         DashKitGridStack.reflowLayout({
-            layout: [{i: 'a', x: 8, y: 4, w: 4, h: 2}],
-            containers: [beside],
+            layout: [...[{i: 'a', x: 8, y: 4, w: 4, h: 2}], ...[beside]],
             groups: groups('horizontal'),
         }),
-    ).toEqual([{i: 'a', x: 6, y: 4, w: 4, h: 2}]);
+    ).toEqual([{i: 'a', x: 6, y: 4, w: 4, h: 2}, beside]);
     expect(beside).toEqual({...box, w: 6});
 });
 
 test.each(['vertical', 'horizontal'] as const)(
     '%s setItem keeps new-item priority and canonical saved order',
     (compactType) => {
-        const original: Config = {
+        const original: Config = withGroupRows({
             ...config,
-            containers: undefined,
             items: [{id: 'old', type, namespace: 'default', data: {}}],
             layout: [{i: 'old', x: 0, y: 0, w: 4, h: 2}],
-        };
+        });
         const options = {
             config: original,
             item: {type, data: {}, layout: {x: 0, y: 0, w: 4, h: 2}},
@@ -193,7 +212,7 @@ test.each(['vertical', 'horizontal'] as const)(
 
 // Critical: yes. No-space insertion must not persist an overflowed second row.
 test('finite nowrap insertion budgets sibling widgets and containers and rejects a full row', () => {
-    const full = {...config, containers: [{...box, w: 12}]};
+    const full = withGroupRows({...config}, [{...box, w: 12}]);
     const input = JSON.stringify(full);
     expect(() =>
         DashKitGridStack.setItem({
@@ -203,14 +222,14 @@ test('finite nowrap insertion budgets sibling widgets and containers and rejects
         }),
     ).toThrow('no space');
     expect(JSON.stringify(full)).toBe(input);
-    const available = {...config, containers: [{...box, w: 9}]};
+    const available = withGroupRows({...config}, [{...box, w: 9}]);
     const next = DashKitGridStack.setItem({
         config: available,
         item: {type, data: {}},
         groups: groups('horizontal-nowrap'),
     });
-    expect(next.layout[0]).toMatchObject({x: 9, y: 0, w: 3, h: 2});
-    expect(next.containers).toEqual(available.containers);
+    expect(next.layout.at(-1)).toMatchObject({x: 9, y: 0, w: 3, h: 2});
+    expect(groupRows(next.layout)).toEqual(groupRows(available.layout));
 });
 
 // Critical: yes. Legacy helpers must reject nested input before dropping its membership.
@@ -219,7 +238,7 @@ test('legacy static entry points reject incoming nested membership while new ref
     expect(() => DashKit.reflowLayout({layout: [], newLayoutItem})).toThrow(
         'requires @gravity-ui/dashkit/gridstack',
     );
-    const flat = {...config, containers: undefined};
+    const flat = withGroupRows({...config});
     expect(() =>
         DashKit.setItem({config: flat, item: {type, data: {}, layout: newLayoutItem}}),
     ).toThrow('requires @gravity-ui/dashkit/gridstack');
@@ -233,7 +252,8 @@ test('legacy static entry points reject incoming nested membership while new ref
     expect(
         DashKit.reflowLayout({layout: [], newLayoutItem: {i: 'incoming', x: 0, y: 0, w: 1, h: 1}}),
     ).toEqual([{i: 'incoming', x: 0, y: 0, w: 1, h: 1}]);
-    expect(DashKitGridStack.reflowLayout({layout: [], newLayoutItem, containers: [box]})).toEqual([
+    expect(DashKitGridStack.reflowLayout({layout: [box], newLayoutItem})).toEqual([
+        box,
         newLayoutItem,
     ]);
 });
@@ -246,7 +266,7 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
         renderer: () => null,
         defaultLayout: {w: 1, h: 1, y, containerId: 'box'},
     });
-    const flat = {...config, containers: undefined};
+    const flat = withGroupRows({...config});
     const item = {type: nestedType, data: {}};
     const before = JSON.stringify({flat, item});
 
@@ -275,18 +295,17 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
 test.each([undefined, 2, 100])(
     'nested static admission respects physical and configured maxRows %s',
     (maxRows) => {
-        const nested = {
-            ...config,
-            containers: [
-                {
-                    ...box,
-                    h: 4,
-                    padding: [4, 0, 6, 0] as [number, number, number, number],
-                    gap: [0, 6] as [number, number],
-                    grid: {...box.grid, maxRows},
+        const nested = withGroupRows({...config}, [
+            {
+                ...box,
+                h: 4,
+                subGrid: {
+                    padding: [4, 0, 6, 0],
+                    gap: [0, 6],
+                    grid: {...box.subGrid.grid, maxRows},
                 },
-            ],
-        };
+            } satisfies GroupRow,
+        ]);
         const grid: DashKitGroup[] = [
             {gridProperties: () => ({cols: 12, rowHeight: 18, margin: [0, 2], compactType: null})},
         ];
@@ -297,8 +316,8 @@ test.each([undefined, 2, 100])(
             groups: grid,
             item: {type, data: {}, layout: {x: 0, y: 0, w: 2, h: limit, containerId: 'box'}},
         });
-        expect(added.layout[0].h).toBe(limit);
-        expect(added.containers).toEqual(nested.containers);
+        expect(added.layout.at(-1)?.h).toBe(limit);
+        expect(groupRows(added.layout)).toEqual(groupRows(nested.layout));
         expect(() =>
             DashKitGridStack.setItem({
                 config: nested,
@@ -312,19 +331,24 @@ test.each([undefined, 2, 100])(
         ).toThrow('exceeds its container content bounds');
         expect(() =>
             DashKitGridStack.setItem({
-                config: {...added, layout: [{...added.layout[0], h: limit + 1}]},
+                config: {
+                    ...added,
+                    layout: added.layout.map((row) => (row.subGrid ? row : {...row, h: limit + 1})),
+                },
                 groups: grid,
-                item: added.items[0],
+                item: added.items[1],
             }),
         ).toThrow('exceeds its container content bounds');
         expect(() =>
             DashKitGridStack.reflowLayout({
+                layout: [
+                    ...[{i: 'invalid', x: 0, y: 1, w: 2, h: limit, containerId: 'box'}],
+                    ...groupRows(nested.layout),
+                ],
                 groups: grid,
-                containers: nested.containers,
-                layout: [{i: 'invalid', x: 0, y: 1, w: 2, h: limit, containerId: 'box'}],
             }),
         ).toThrow('exceeds its container content bounds');
-        expect(nested.layout).toEqual([]);
+        expect(nested.layout).toEqual(groupRows(nested.layout));
     },
 );
 
@@ -332,36 +356,36 @@ test.each([undefined, 2, 100])(
 test.each([undefined, 'box', 'inner'])(
     'reflow and setItem preserve sub-unit saved geometry in %s without mutating callers',
     (containerId) => {
-        const containers: GridStackContainer[] = [
+        const containers: GroupRow[] = [
             {...box, x: 0, y: 0, w: 6, h: 6},
-            {...box, id: 'inner', containerId: 'box', x: 6, y: 0, w: 6, h: 4},
+            {...box, i: 'inner', containerId: 'box', x: 6, y: 0, w: 6, h: 4} satisfies GroupRow,
         ];
         const fraction = {i: 'fraction', x: 11.5, y: 0.5, w: 0.5, h: 0.5, containerId};
         const untouched = {i: 'untouched', x: 8, y: 8, w: 2, h: 2};
-        const document: Config = {
-            ...config,
+        const document: Config = withGroupRows(
+            {
+                ...config,
+                items: ['fraction', 'untouched'].map((id) => ({
+                    id,
+                    type,
+                    namespace: 'default',
+                    data: {},
+                })),
+                layout: [fraction, untouched],
+            },
             containers,
-            items: ['fraction', 'untouched'].map((id) => ({
-                id,
-                type,
-                namespace: 'default',
-                data: {},
-            })),
-            layout: [fraction, untouched],
-        };
+        );
         const input = JSON.stringify(document);
         const incoming = {i: 'incoming', x: 8, y: 12, w: 1, h: 1};
         expect(
             DashKitGridStack.reflowLayout({
                 layout: document.layout,
-                containers,
                 groups: groups(null),
             }),
         ).toEqual(document.layout);
         expect(
             DashKitGridStack.reflowLayout({
                 layout: document.layout,
-                containers,
                 groups: groups(null),
                 newLayoutItem: incoming,
             }),
@@ -371,10 +395,10 @@ test.each([undefined, 'box', 'inner'])(
             groups: groups(null),
             item: {type, data: {}, layout: incoming},
         });
-        expect(next.layout.slice(0, 2)).toEqual(document.layout);
-        expect(next.layout[2]).toMatchObject({x: 8, y: 12, w: 1, h: 1});
-        expect(next.containers).toEqual(containers);
-        expect(next.items.slice(0, 2)).toEqual(document.items);
+        expect(next.layout.slice(0, -1)).toEqual(document.layout);
+        expect(next.layout.at(-1)).toMatchObject({x: 8, y: 12, w: 1, h: 1});
+        expect(groupRows(next.layout)).toEqual(containers);
+        expect(next.items.slice(0, -1)).toEqual(document.items);
         expect(JSON.stringify(document)).toBe(input);
         expect(incoming).toEqual({i: 'incoming', x: 8, y: 12, w: 1, h: 1});
     },
@@ -393,33 +417,39 @@ test('fractional geometry fits a container with less than one row of physical ca
             }),
         },
     ];
-    const containers = [{...box, h: 0.75, grid: {...box.grid, rowHeight: 40}}];
+    const containers = [
+        {
+            ...box,
+            h: 0.75,
+            subGrid: {...box.subGrid, grid: {...box.subGrid.grid, rowHeight: 40}},
+        } satisfies GroupRow,
+    ];
     const layout = [{i: 'fraction', containerId: 'box', x: 11.5, y: 0.25, w: 0.5, h: 0.5}];
-    const document: Config = {
-        ...config,
+    const document: Config = withGroupRows(
+        {...config, layout, items: [{id: 'fraction', type, namespace: 'default', data: {}}]},
         containers,
-        layout,
-        items: [{id: 'fraction', type, namespace: 'default', data: {}}],
-    };
+    );
     const before = JSON.stringify(document);
-    expect(DashKitGridStack.reflowLayout({layout, containers, groups: grid})).toEqual(layout);
+    expect(
+        DashKitGridStack.reflowLayout({layout: [...layout, ...containers], groups: grid}),
+    ).toEqual(document.layout);
     const next = DashKitGridStack.setItem({
         config: document,
         groups: grid,
         item: {type, data: {}, layout: {x: 0, y: 2, w: 1, h: 1}},
     });
     expect(next.layout[0]).toEqual(layout[0]);
-    expect(next.containers).toEqual(containers);
+    expect(groupRows(next.layout)).toEqual(containers);
     expect(JSON.stringify(document)).toBe(before);
 });
 
 // Critical: yes. Legacy entry points must fail before silently flattening a saved document.
 test.each([
-    {layoutVersion: 2 as const},
-    {containers: [box]},
-    {layout: [{i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'}]},
-])('legacy render and static entry points reject nested documents: %j', (extra) => {
-    const nested: Config = {...config, containers: undefined, ...extra};
+    config,
+    withGroupRows({...config, layout: [{i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'}]}, [
+        box,
+    ]),
+])('legacy render and static entry points reject nested documents: %j', (nested) => {
     const before = JSON.stringify(nested);
     expect(() =>
         new DashKit({...DashKit.defaultProps, config: nested, editMode: true}).render(),

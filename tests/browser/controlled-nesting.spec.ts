@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {expect} from '@playwright/test';
 
+import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {checked, test} from './fixtures';
@@ -33,7 +34,7 @@ test('custom handles retain child ownership and container padding remains dragga
     await drag(handle.x + 5, handle.y + 5, 20, 15);
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('1');
     const moved = await saved();
-    assert.deepEqual(moved.containers, original.containers);
+    assert.deepEqual(groupRows(moved.layout), groupRows(original.layout));
     assert.deepEqual(moved.layout[0], {...original.layout[0], x: 40, y: 35});
     await page.getByRole('button', {name: 'Restore nested', exact: true}).click();
     // Clear focus by mounting a fresh dashboard, then start from the container's own padding.
@@ -42,8 +43,8 @@ test('custom handles retain child ownership and container padding remains dragga
     const panel = checked(await page.locator('[data-dashkit-id="panel"]').boundingBox());
     await drag(panel.x + 5, panel.y + 5, 20, 15);
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('1');
-    assert.deepEqual((await saved()).containers, [
-        {...checked(original.containers)[0], x: 20, y: 15},
+    assert.deepEqual(groupRows((await saved()).layout), [
+        {...checked(groupRows(original.layout))[0], x: 20, y: 15},
     ]);
     await expect(page.locator('[data-qa="nested-focus"]')).toHaveText('');
     const resize = checked(
@@ -53,10 +54,13 @@ test('custom handles retain child ownership and container padding remains dragga
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('2');
     await expect(page.locator('[data-qa="nested-focus"]')).toHaveText('');
     const final = await saved();
-    assert.deepEqual(final.containers, [
-        {...checked(original.containers)[0], x: 20, y: 15, w: 420, h: 295},
+    assert.deepEqual(groupRows(final.layout), [
+        {...checked(groupRows(original.layout))[0], x: 20, y: 15, w: 420, h: 295},
     ]);
-    assert.deepEqual(final.layout, original.layout);
+    assert.deepEqual(
+        final.layout.filter(({subGrid}) => !subGrid),
+        original.layout.filter(({subGrid}) => !subGrid),
+    );
     assert.deepEqual(checked(await page.locator('[data-dashkit-id="panel"]').boundingBox()), {
         x: panel.x + 20,
         y: panel.y + 15,
@@ -96,15 +100,21 @@ test('contained drag, resize, controlled reparent and revision cancellation pres
     await drag(before.x + 30, before.y + 30, 30, 25);
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('1');
     const moved = await saved();
-    assert.deepEqual(moved.layout, [{...original.layout[0], x: 50, y: 45}, original.layout[1]]);
-    assert.deepEqual(moved.containers, original.containers);
+    assert.deepEqual(moved.layout, [
+        {...original.layout[0], x: 50, y: 45},
+        ...original.layout.slice(1),
+    ]);
+    assert.deepEqual(groupRows(moved.layout), groupRows(original.layout));
     const handle = checked(
         await page.locator('[data-dashkit-id="a"] > .ui-resizable-se').boundingBox(),
     );
     await drag(handle.x + handle.width / 2, handle.y + handle.height / 2, 20, 15);
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('2');
     const resized = await saved();
-    assert.deepEqual(resized.layout, [{...moved.layout[0], w: 120, h: 85}, original.layout[1]]);
+    assert.deepEqual(resized.layout, [
+        {...moved.layout[0], w: 120, h: 85},
+        ...original.layout.slice(1),
+    ]);
     const visible = checked(await widget.boundingBox());
     assert.equal(visible.width, 120);
     assert.equal(visible.height, 85);
@@ -131,7 +141,7 @@ test('contained drag, resize, controlled reparent and revision cancellation pres
     await expect(page.locator('[data-qa="nesting-events"]')).toHaveText('3');
     assert.deepEqual((await saved()).layout, [
         {...original.layout[0], x: 40, y: 35},
-        original.layout[1],
+        ...original.layout.slice(1),
     ]);
     assert.equal(await widget.getAttribute('data-instance'), identity);
     evidence.push({

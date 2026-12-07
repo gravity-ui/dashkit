@@ -168,7 +168,7 @@ for (const {legacy, nested, initialCompactType} of [
         assert.equal(added.h, 2);
         assert(
             placed.layout
-                .filter(({i}) => i !== 'added')
+                .filter(({i, containerId}) => i !== 'added' && containerId === added.containerId)
                 .every(
                     (entry) =>
                         !(

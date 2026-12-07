@@ -17,11 +17,11 @@ import GridItem from '../GridItem/GridItem';
 import MobileLayout from '../MobileLayout/MobileLayout';
 
 import {
-    getAutoColumnCount,
     getContainerDescendants,
     getGridKey,
     getGroupId,
     projectLayoutDocument,
+    resolveLayout,
     validateConfig,
     validateGrid,
 } from './document';
@@ -40,8 +40,6 @@ import {DDManager, GRIDSTACK_VERSION, GridStack} from './runtime';
 import type {DDElementHost, GridItemHTMLElement, GridStackNode, GridStackOptions} from './runtime';
 
 import './GridStack.scss';
-
-export const AutoColumnsContext = React.createContext<ReadonlySet<string> | undefined>(undefined);
 
 interface Host {
     el: GridItemHTMLElement;
@@ -71,7 +69,7 @@ interface Gesture {
     height: number;
     cancelled?: boolean;
 }
-const position = (id: string, node: GridStackNode): ConfigLayout => ({
+const position = (id: string, node: Pick<GridStackNode, 'x' | 'y' | 'w' | 'h'>): ConfigLayout => ({
     i: id,
     x: requireValue(node.x, 'node.x'),
     y: requireValue(node.y, 'node.y'),
@@ -105,7 +103,7 @@ const reflowAutoheight = (engine: DashKitEngine, ids: Set<string>) => {
     );
 };
 
-class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<string>}> {
+class GridStackCanvas extends React.PureComponent {
     static contextType = DashKitContext;
     declare context: DashKitCtxShape;
     private roots = new Map<string, HTMLElement>();
@@ -126,6 +124,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
     private lastReload = 0;
     private mounted = false;
     private frame?: number;
+    private resolvedRevision?: {layout: ConfigLayout[]; value: ReturnType<typeof resolveLayout>};
 
     componentDidMount() {
         this.mounted = true;
@@ -171,7 +170,6 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                 previous?.config === this.context.config &&
                 previous.externalLayoutRevision === this.context.externalLayoutRevision &&
                 previous.layout === this.context.layout &&
-                previous.containers === this.context.containers &&
                 previous.temporaryLayout === this.context.temporaryLayout &&
                 previous.dragProps === this.context.dragProps &&
                 previous.dragOverPlugin === this.context.dragOverPlugin &&
@@ -262,12 +260,15 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             editMode,
             context,
         } = this.context;
+        const savedRows = this.context.temporaryLayout
+            ? resolveLayout(this.context.layout).rows
+            : this.resolvedLayout.rows;
         const propertiesByGrid = new Map(
             [...this.grids.keys()]
                 .filter(
                     (key) =>
                         !key.startsWith('container:') ||
-                        this.context.containers?.some(({id}) => key === `container:${id}`),
+                        this.resolvedLayout.containers.some(({id}) => key === `container:${id}`),
                 )
                 .map((key) => [key, this.getProperties(key)]),
         );
@@ -340,14 +341,14 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                               editMode,
                               isMobile: false,
                               items: configItems.filter((item) =>
-                                  this.context.layout.some(
+                                  savedRows.some(
                                       (entry) =>
                                           entry.i === item.id &&
                                           (entry.parent || DEFAULT_GROUP) === id,
                                   ),
                               ),
                               layout: this.context.layout.filter(
-                                  (entry) => (entry.parent || DEFAULT_GROUP) === id,
+                                  (_, index) => (savedRows[index].parent || DEFAULT_GROUP) === id,
                               ),
                               context,
                           })
@@ -463,12 +464,22 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         }
         this.sync();
     }
+    private get resolvedLayout() {
+        const layout = this.context.temporaryLayout?.data ?? this.context.layout;
+
+        if (this.resolvedRevision?.layout !== layout) {
+            this.resolvedRevision = {layout, value: resolveLayout(layout)};
+        }
+
+        return this.resolvedRevision.value;
+    }
+
     private getProperties(key: string) {
         return getGridProperties(
             key,
             this.context.registerManager.gridLayout,
             this.context.groups,
-            this.context.containers,
+            this.resolvedLayout.containers,
         );
     }
     private createGrid(key: string, wrapper: HTMLElement, root: HTMLElement) {
@@ -512,7 +523,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         grid.properties = () => (this.syncing ? record.properties : this.getProperties(key));
         if (key.startsWith('container:')) {
             record.containerId = key.slice(10);
-            record.parent = this.context.containers?.find(
+            record.parent = this.resolvedLayout.containers.find(
                 ({id}) => id === record.containerId,
             )?.parent;
         } else {
@@ -676,8 +687,10 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                 })
                 .filter(([, {width}]) => width > 0),
         );
+        const {rows, containers} = resolveLayout(config.layout);
+
         for (const [id, root] of Object.entries(rootGrids)) {
-            if (!config.containers?.some((entry) => (entry.parent || DEFAULT_GROUP) === id)) {
+            if (!containers.some((entry) => (entry.parent || DEFAULT_GROUP) === id)) {
                 continue;
             }
             try {
@@ -685,10 +698,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                     {
                         ...config,
                         layout: config.layout.filter(
-                            (entry) => (entry.parent || DEFAULT_GROUP) === id,
-                        ),
-                        containers: config.containers.filter(
-                            (entry) => (entry.parent || DEFAULT_GROUP) === id,
+                            (_, index) => (rows[index].parent || DEFAULT_GROUP) === id,
                         ),
                     },
                     {[id]: root},
@@ -737,7 +747,6 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                 {
                     ...this.context.config,
                     layout: this.context.layout,
-                    containers: this.context.containers,
                 },
                 true,
             )
@@ -745,7 +754,8 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             return;
         }
         this.syncing = true;
-        const {configItems, layout, containers = [], temporaryLayout} = this.context;
+        const {configItems, layout, temporaryLayout} = this.context;
+        const {containers, widgets: activeLayout} = this.resolvedLayout;
         const before = this.renderKey();
         try {
             const replaced = [...this.grids]
@@ -820,7 +830,6 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                     pending.splice(index, 1);
                 }
             }
-            const activeLayout = temporaryLayout?.data || layout;
             configItems.forEach((item) => {
                 const entry = activeLayout.find(({i}) => i === item.id);
                 if (entry) {
@@ -916,7 +925,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         validateGrid(properties);
         record.properties = properties;
         if (record.containerId) {
-            record.parent = this.context.containers?.find(
+            record.parent = this.resolvedLayout.containers.find(
                 ({id}) => id === record.containerId,
             )?.parent;
         }
@@ -991,15 +1000,12 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         record.grid.refreshPositions();
     }
     private minimumContainer(id: string | undefined, parent: GridRecord) {
-        const container = this.context.containers?.find((entry) => entry.id === id);
+        const container = this.resolvedLayout.containers.find((entry) => entry.id === id);
         const child = this.grids.get(`container:${id}`);
         if (!container || !child) {
             return undefined;
         }
-        const entries = [
-            ...this.context.layout.filter((entry) => entry.containerId === id),
-            ...(this.context.containers || []).filter((entry) => entry.containerId === id),
-        ];
+        const entries = this.resolvedLayout.rows.filter((entry) => entry.containerId === id);
         const right = entries.reduce((max, entry) => Math.max(max, entry.x + entry.w), 0);
         const bottom = entries.reduce((max, entry) => Math.max(max, entry.y + entry.h), 0);
         const [top, paddingRight, paddingBottom, left] = container.padding;
@@ -1108,7 +1114,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         }
         const id = el.dataset.dashkitId;
         const host = this.hosts.get(id as string);
-        const {containers = []} = this.context;
+        const {containers} = this.resolvedLayout;
         const container = containers.find((entry) => entry.id === id);
         if (
             container &&
@@ -1145,7 +1151,11 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         if (!engine.willItFit({id, ...converted})) {
             return false;
         }
-        const {layout, containers: liveContainers} = this.readDocument();
+        const {
+            widgets: layout,
+            rows,
+            containers: liveContainers,
+        } = resolveLayout(this.readDocument());
         const descendants = container
             ? getContainerDescendants(container.id, containers)
             : undefined;
@@ -1187,17 +1197,11 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                     {} as Parameters<DashKitCtxShape['onDropDragOver']>[0],
                     record.parent,
                     properties,
-                    [
-                        ...layout,
-                        ...(liveContainers || []).map(({id: containerId, ...entry}) => ({
-                            i: containerId,
-                            ...entry,
-                        })),
-                    ].filter(
-                        (entry) =>
-                            getGridKey(entry) === (container ? `container:${containerId}` : key) &&
-                            entry.i !== TEMPORARY_ITEM_ID &&
-                            (!container || entry.i !== candidate.id),
+                    rows.filter(
+                        (row) =>
+                            getGridKey(row) === (container ? `container:${containerId}` : key) &&
+                            row.i !== TEMPORARY_ITEM_ID &&
+                            (!container || row.i !== candidate.id),
                     ),
                     {type: candidate.type, ...entry, ...(container ? {} : converted)},
                     undefined,
@@ -1300,7 +1304,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         const data = {
             group: key.startsWith('zone:') ? getGroupId(key) : record?.parent || DEFAULT_GROUP,
             layout: this.readDocument()
-                .layout.filter((entry) => getGridKey(entry) === key)
+                .filter((entry) => getGridKey(entry) === key)
                 .map((entry) => ({
                     ...this.context.layout.find(({i}) => i === entry.i),
                     ...entry,
@@ -1374,28 +1378,13 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                 });
             }
         }
-        let document: ReturnType<GridStackCanvas['readDocument']>;
+        let layout: ConfigLayout[];
+
         try {
-            document = this.readDocument();
-            const autoColumns = this.props.autoColumns;
+            layout = this.readDocument();
 
-            // The optimistic snapshot must match the columns resolved from the acknowledged width.
-            if (autoColumns?.size) {
-                document.containers = document.containers?.map((container) => {
-                    const cols = getAutoColumnCount(container.w);
+            const config = {...this.context.config, layout};
 
-                    return autoColumns.has(container.id) && cols !== container.grid.cols
-                        ? {...container, grid: {...container.grid, cols}}
-                        : container;
-                });
-            }
-
-            const {layout, containers} = document;
-            const config = {
-                ...this.context.config,
-                layout,
-                ...(containers ? {containers, layoutVersion: 2 as const} : {}),
-            };
             validateConfig(config, this.context.groups);
             this.validateGeometry(config);
         } catch {
@@ -1408,8 +1397,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             );
             return;
         }
-        const {layout, containers} = document;
-        this.context.layoutChange(layout, containers);
+        this.context.layoutChange(layout);
         this.callback(
             active.resize ? this.context.onResizeStop : this.context.onDragStop,
             event,
@@ -1433,10 +1421,10 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             host.key;
         host.key = key;
         const record = requireValue(this.grids.get(key), 'grid record');
-        return {parent: record.parent, containerId: record.containerId};
+        return record.containerId ? {containerId: record.containerId} : {parent: record.parent};
     }
     private readDocument() {
-        return projectLayoutDocument(this.context.layout, this.context.containers, (id) => {
+        return projectLayoutDocument(this.context.layout, (id) => {
             const host = this.hosts.get(id);
             const node = host?.el.gridstackNode;
             if (!host || !node) {
@@ -1492,12 +1480,12 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             defaults.w = Math.min(maxW, Math.max(minW, defaults.w));
             defaults.h = Math.min(maxH, Math.max(minH, defaults.h));
         }
-        const {layout, containers} = this.readDocument();
+        const layout = this.readDocument();
         const sizes = this.context.onDropDragOver(
             event as unknown as Parameters<DashKitCtxShape['onDropDragOver']>[0],
             record.parent,
             record.properties,
-            [...layout, ...(containers || []).map(({id, ...entry}) => ({i: id, ...entry}))].filter(
+            layout.filter(
                 (entry) =>
                     getGridKey(entry) ===
                         (record.containerId
@@ -1560,7 +1548,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         const rect = record.root.getBoundingClientRect();
         const scaleX = record.root.clientWidth ? rect.width / record.root.clientWidth : 1;
         const scaleY = record.root.clientHeight ? rect.height / record.root.clientHeight : scaleX;
-        const entry: ConfigLayout = {
+        const entry: Omit<ConfigLayout, 'subGrid'> = {
             i: TEMPORARY_ITEM_ID,
             x: Math.max(
                 0,
@@ -1569,8 +1557,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
             y: Math.max(0, Math.round((event.clientY - rect.top) / scaleY / record.geometry.stepY)),
             w: sizes?.w || 3,
             h: sizes?.h || 3,
-            ...(record.parent ? {parent: record.parent} : {}),
-            ...(record.containerId ? {containerId: record.containerId} : {}),
+            ...(record.containerId ? {containerId: record.containerId} : {parent: record.parent}),
         };
         if (record.properties.isBounded) {
             const bounds = this.paletteBounds(record, entry);
@@ -1627,10 +1614,10 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         };
         const preview = this.preview;
         try {
-            const {layout, containers} = this.readDocument();
+            const layout = this.readDocument();
             // Native listeners can synchronously render the pending controlled drop in React 17.
             this.preview = undefined;
-            this.context.onDrop(layout, item, event as unknown as MouseEvent, containers);
+            this.context.onDrop(layout, item, event);
         } catch (error) {
             this.preview = preview;
             this.clearPreview();
@@ -1712,9 +1699,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
                         maxRow: remaining + entry.y,
                         float: true,
                         nodes: engine.nodes.map((node) => {
-                            const saved =
-                                this.context.layout.find(({i}) => i === node.id) ||
-                                this.context.containers?.find(({id}) => id === node.id);
+                            const saved = this.context.layout.find(({i}) => i === node.id);
                             return {
                                 ...node,
                                 ...(saved ? {x: saved.x, y: saved.y, w: saved.w, h: saved.h} : {}),
@@ -1758,7 +1743,7 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
         const host = this.hosts.get(item.id);
         const node = host?.el.gridstackNode || this.context.layout.find(({i}) => i === item.id);
         const record = host && (this.grids.get(host.key) || host.lastRecord);
-        if (!host || !node || !record) {
+        if (!host || host.container || !node || !record) {
             return null;
         }
         const measured = visibleGeometry(position(item.id, node), record.geometry);
@@ -1837,7 +1822,6 @@ class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<str
 
 export function GridStackLayout() {
     const context = React.useContext(DashKitContext);
-    const autoColumns = React.useContext(AutoColumnsContext);
     const canvas = React.useRef<GridStackCanvas>(null);
     const mobile = React.useRef<MobileLayout>(null);
     React.useImperativeHandle(
@@ -1860,7 +1844,7 @@ export function GridStackLayout() {
                 value={{
                     ...context,
                     configItems: context.configItems.filter(({id}) =>
-                        context.layout.some(({i}) => i === id),
+                        context.layout.some(({i, subGrid}) => i === id && !subGrid),
                     ),
                 }}
             >
@@ -1868,6 +1852,6 @@ export function GridStackLayout() {
             </DashKitContext.Provider>
         </div>
     ) : (
-        <GridStackCanvas ref={canvas} autoColumns={autoColumns} />
+        <GridStackCanvas ref={canvas} />
     );
 }

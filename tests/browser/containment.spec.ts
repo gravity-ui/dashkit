@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import type {Page} from '@playwright/test';
 
+import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {checked, storyUrl, test} from './fixtures';
@@ -110,7 +111,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const before = await state();
     assert.equal(checked(before.config.layout.find((x) => x.i === 'b')).containerId, 'panel');
-    assert.equal(checked(before.config.containers)[0].grid.maxRows, undefined);
+    assert.equal(groupRows(before.config.layout)[0].subGrid.grid.maxRows, undefined);
     const handle = await page.locator('[data-dashkit-id="b"] .ui-resizable-se').boundingBox();
     const point = {
         x: checked(handle).x + checked(handle).width / 2,
@@ -148,7 +149,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const after = await state();
     assert.equal(after.events, 'Events: 2');
-    assert.equal(checked(after.config.containers)[0].grid.maxRows, undefined);
+    assert.equal(groupRows(after.config.layout)[0].subGrid.grid.maxRows, undefined);
     assert.deepEqual(after.widgets, before.widgets);
     const saved = after.config.layout.find((x) => x.i === 'b');
     assert(checked(saved).y * 24 + checked(saved).h * 24 - 6 <= 224 + 1e-7);
@@ -263,7 +264,7 @@ for (const maxRows of [6, 100]) {
         contained(pendingCap);
         await page.mouse.up();
         await frames();
-        assert.equal(checked((await state()).config.containers)[0].grid.maxRows, maxRows);
+        assert.equal(groupRows((await state()).config.layout)[0].subGrid.grid.maxRows, maxRows);
         assert.equal((await state()).events, 'Events: 1');
         evidence.push({
             check: `native explicit maxRows${maxRows} intersects physical height without rewriting descriptor`,
@@ -396,10 +397,11 @@ for (const height of [6, 18]) {
             assert.deepEqual(dropped, empty);
             assert.equal(await page.locator('[data-qa="drop-count"]').textContent(), '0');
         } else {
-            assert.equal(dropped.config.items.length, 1);
-            assert.equal(dropped.config.layout[0].containerId, 'panel');
-            assert.equal(dropped.config.layout[0].h, 1);
-            assert.equal(dropped.config.layout[0].y, 0);
+            assert.equal(dropped.config.items.length, empty.config.items.length + 1);
+            const added = checked(dropped.config.layout.at(-1));
+            assert.equal(added.containerId, 'panel');
+            assert.equal(added.h, 1);
+            assert.equal(added.y, 0);
             assert.equal(await page.locator('[data-qa="drop-count"]').textContent(), '1');
         }
         assert.equal(await page.locator('[data-dashkit-id="__dropping-elem__"]').count(), 0);

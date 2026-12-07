@@ -36,26 +36,26 @@ export const NestedContainers: StoryFn = () => (
     <FlatExample
         initialConfig={{
             ...initial,
-            layoutVersion: 2,
-            containers: [
-                {
-                    id: 'panel',
-                    x: 0,
-                    y: 0,
-                    w: 36,
-                    h: 12,
-                    padding: [12, 12, 12, 12],
-                    gap: [8, 8],
-                    grid: {cols: 12, rowHeight: 24, compactType: null},
-                },
-            ],
             items: [
                 initial.items[0],
                 {...initial.items[0], id: 'second', data: {text: 'Nested widget'}},
+                {id: 'panel', type: 'group', namespace: 'default', data: {}},
             ],
             layout: [
                 {i: 'title', containerId: 'panel', x: 0, y: 0, w: 5, h: 2},
                 {i: 'second', containerId: 'panel', x: 6, y: 2, w: 5, h: 2},
+                {
+                    i: 'panel',
+                    x: 0,
+                    y: 0,
+                    w: 36,
+                    h: 12,
+                    subGrid: {
+                        padding: [12, 12, 12, 12],
+                        gap: [8, 8],
+                        grid: {cols: 12, rowHeight: 24, compactType: null},
+                    },
+                },
             ],
         }}
     />

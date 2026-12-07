@@ -1,7 +1,8 @@
-import type {Config, ConfigLayout, GridStackContainer} from '../../shared';
+import type {Config, ConfigLayout} from '../../shared';
 import type {ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey, validateConfig, validateGrid} from './document';
+import type {ResolvedContainer} from './document';
 import {requireValue} from './invariants';
 
 export function getGridGeometry(width: number, props: ReactGridLayoutProps) {
@@ -26,7 +27,7 @@ export function visibleGeometry(
     };
 }
 
-export function getContainerMaxRows(container: GridStackContainer, parent: ReactGridLayoutProps) {
+export function getContainerMaxRows(container: ResolvedContainer, parent: ReactGridLayoutProps) {
     const height =
         visibleGeometry(container, getGridGeometry(0, parent)).height -
         container.padding[0] -
@@ -48,7 +49,10 @@ export type GridStackRootGrids = Record<
 
 // Project saved local geometry for snapshots without mutating the document or mounting a grid.
 export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRootGrids) {
-    validateConfig(config);
+    const {containers, widgets} = validateConfig(
+        config,
+        Object.keys(rootGrids).map((id) => ({id})),
+    );
     const result: Record<string, GridStackLayoutRect> = Object.create(null);
     const grids = new Map<
         string,
@@ -88,7 +92,7 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
             );
         }
     };
-    const pending = [...(config.containers || [])];
+    const pending = [...containers];
     while (pending.length) {
         let resolved = false;
         for (let index = pending.length - 1; index >= 0; index--) {
@@ -141,7 +145,7 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
             );
         }
     }
-    config.layout.forEach((entry) => {
+    widgets.forEach((entry) => {
         const grid = grids.get(getGridKey(entry));
         if (!grid) {
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);

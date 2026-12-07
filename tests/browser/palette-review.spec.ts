@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
+import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {checked, dropPalette, storyUrl, test} from './fixtures';
@@ -79,7 +80,7 @@ for (const empty of [true, false]) {
         const after = JSON.parse(
             checked(await page.locator('[data-qa="saved-config"]').textContent()),
         ) as Config;
-        assert.equal(checked(after.layout.find(({i}) => i !== 'child')).h, 6);
+        assert.equal(checked(after.layout.find(({i, subGrid}) => !subGrid && i !== 'child')).h, 6);
         evidence.push({empty, before, entry, after});
     });
 }
@@ -166,6 +167,6 @@ test('native widget respects blocked container admission membership', async ({pa
         checked(await page.locator('[data-qa="saved-config"]').textContent()),
     ) as Config;
     assert.equal(after.layout[0].containerId, undefined);
-    assert.deepEqual(after.containers, before.containers);
+    assert.deepEqual(groupRows(after.layout), groupRows(before.layout));
     evidence.push({before, after});
 });

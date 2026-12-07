@@ -45,12 +45,8 @@ const getReflowGroupsConfig = (groups: DashKitGroup[] = []) => {
     };
 };
 
-function assertLegacyLayout(config: Pick<Config, 'layout' | 'containers' | 'layoutVersion'>) {
-    if (
-        config.layoutVersion === 2 ||
-        config.containers?.length ||
-        config.layout.some((item) => item.containerId !== undefined)
-    ) {
+function assertLegacyLayout(config: Pick<Config, 'layout'>) {
+    if (config.layout.some((item) => item.subGrid || item.containerId !== undefined)) {
         throw new Error('Nested configuration requires @gravity-ui/dashkit/gridstack');
     }
 }
@@ -125,19 +121,13 @@ export class DashKit extends DashKitBase<GridLayout> {
         newLayoutItem,
         layout,
         groups,
-        containers,
-        layoutVersion,
     }: {
         newLayoutItem?: ConfigLayout;
         layout: ConfigLayout[];
         groups?: DashKitGroup[];
-        containers?: Config['containers'];
-        layoutVersion?: Config['layoutVersion'];
     }) {
         assertLegacyLayout({
             layout: newLayoutItem ? [...layout, newLayoutItem] : layout,
-            containers,
-            layoutVersion,
         });
         return reflowLayout({
             newLayoutItem,

@@ -172,7 +172,8 @@ export function getItemsParams({
     plugins,
     useStateAsInitial,
 }: GetItemsParamsArg): GetItemsParamsReturn {
-    const configItems = getAllConfigItems(config);
+    const groupIds = new Set(config.layout.filter(({subGrid}) => subGrid).map(({i}) => i));
+    const configItems = getAllConfigItems(config).filter(({id}) => !groupIds.has(id));
     const {aliases, connections} = config;
     const items = prerenderItems({
         items: configItems,

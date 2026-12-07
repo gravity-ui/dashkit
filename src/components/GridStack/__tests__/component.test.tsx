@@ -560,7 +560,7 @@ test('static reflow retains input geometry and rejects unknown nested membership
         groups: [{gridProperties: () => ({cols: 12, compactType: 'vertical'})}],
     });
     expect(JSON.stringify(layout)).toBe(before);
-    const options = {layout, containers: []};
+    const options = {layout: layout};
     expect(DashKitGridStack.reflowLayout(options)).toEqual(DashKitGridStack.reflowLayout({layout}));
     const incoming = {i: 'nested', x: 0, y: 0, w: 1, h: 1, containerId: 'box'};
     expect(() => DashKitGridStack.reflowLayout({layout, newLayoutItem: incoming})).toThrow(

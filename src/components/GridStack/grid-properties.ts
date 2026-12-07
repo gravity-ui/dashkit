@@ -1,8 +1,8 @@
 import {DEFAULT_GROUP} from '../../constants/common';
-import type {GridStackContainer} from '../../shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey} from './document';
+import type {ResolvedContainer} from './document';
 import type {EngineMode} from './engine';
 import {getContainerMaxRows} from './geometry';
 import {requireValue} from './invariants';
@@ -15,7 +15,7 @@ export function getGridProperties(
     key: string,
     defaults: ReactGridLayoutProps,
     groups?: DashKitGroup[],
-    containers?: GridStackContainer[],
+    containers?: ResolvedContainer[],
 ): GridProperties {
     if (key.startsWith('container:')) {
         const container = requireValue(

@@ -4,7 +4,9 @@ import {ActionPanel} from '../../../src/components/ActionPanel/ActionPanel';
 import {DashKit} from '../../../src/components/DashKit/DashKit';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
 import {DashKitGridStack} from '../../../src/components/GridStack/DashKitGridStack';
-import type {Config, GridStackContainer} from '../../../src/shared';
+import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
+import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
+import type {Config} from '../../../src/shared';
 import type {CompactType, DashKitGroup} from '../../../src/typings';
 
 const type = 'preview-overlap-contract';
@@ -31,28 +33,30 @@ export function PreviewOverlap({
 }) {
     const Component = legacy ? DashKit : DashKitGridStack;
     const grid = {cols: 12, rowHeight: 40, compactType, allowOverlap, maxRows: 10};
-    const container: GridStackContainer = {
-        id: 'box',
+    const container: GroupRow = {
+        i: 'box',
         x: 0,
         y: 0,
         w: 12,
         h: 10,
-        padding: [0, 0, 0, 0],
-        gap: [0, 0],
-        grid,
-    };
-    const [config, setConfig] = React.useState<Config>({
-        salt: 'preview-overlap',
-        counter: 1,
-        aliases: {},
-        connections: [],
-        items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
-        layout: [
-            {i: 'a', x: 0, y: 0, w: 4, h: 2, ...(nested ? {containerId: 'box'} : {})},
-            {i: 'b', x: 8, y: 0, w: 3, h: 2, ...(nested ? {containerId: 'box'} : {})},
-        ],
-        ...(nested ? {containers: [container], layoutVersion: 2} : {}),
-    });
+        subGrid: {padding: [0, 0, 0, 0], gap: [0, 0], grid},
+    } satisfies GroupRow;
+    const [config, setConfig] = React.useState<Config>(
+        withGroupRows(
+            {
+                salt: 'preview-overlap',
+                counter: 1,
+                aliases: {},
+                connections: [],
+                items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
+                layout: [
+                    {i: 'a', x: 0, y: 0, w: 4, h: 2, containerId: nested ? 'box' : undefined},
+                    {i: 'b', x: 8, y: 0, w: 3, h: 2, containerId: nested ? 'box' : undefined},
+                ],
+            },
+            nested ? [container] : [],
+        ),
+    );
     const [drops, setDrops] = React.useState(0);
     const groups: DashKitGroup[] = [
         {
@@ -77,18 +81,16 @@ export function PreviewOverlap({
                         editMode
                         groups={groups}
                         onChange={({config: next}) => setConfig(next)}
-                        onDrop={({newLayout, containers, itemLayout, commit}) => {
+                        onDrop={({newLayout, itemLayout, commit}) => {
                             const id = 'added';
                             const order = [...newLayout.map(({i}) => i), id];
                             const layout = Component.reflowLayout({
                                 layout: [{...itemLayout, i: id}, ...newLayout],
-                                containers: containers ?? config.containers,
                                 groups,
                             });
                             layout.sort((a, b) => order.indexOf(a.i) - order.indexOf(b.i));
                             setConfig({
                                 ...config,
-                                ...(containers ? {containers} : {}),
                                 items: [
                                     ...config.items,
                                     {id, type, namespace: 'default', data: {}},

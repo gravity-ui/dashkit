@@ -3,6 +3,8 @@ import React from 'react';
 import type {Meta, StoryFn} from '@storybook/react';
 
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
+import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
+import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup} from '../../../src/typings';
@@ -23,86 +25,96 @@ DashKitGridStack.reloadPlugins({
 type Mode = 'bounded' | 'nested' | 'nowrap' | 'fractional' | 'occupied' | 'subtree';
 function NativeReview({mode}: {mode: Mode}) {
     const fractional = mode === 'fractional';
-    const [config, setConfig] = React.useState<Config>(() => ({
-        salt: 'native-review',
-        counter: 1,
-        aliases: {},
-        connections: [],
-        items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
-        layout: [
+    const occupied = mode === 'occupied';
+    const normalWidth = fractional ? 4 : 2;
+    const widgetWidth = occupied ? 6 : normalWidth;
+    const rightWidgetWidth = mode === 'nowrap' ? 11 : 6;
+    const rightWidgetHeight = occupied ? 4 : 2;
+    const targetId = occupied || mode === 'nested' ? 'target' : undefined;
+    const [config, setConfig] = React.useState<Config>(() => {
+        const a = {i: 'a', parent: 'left', x: 0, y: 0, w: widgetWidth, h: 4};
+        const b = {
+            i: 'b',
+            parent: 'right',
+            x: 0,
+            y: occupied ? 4 : 0,
+            w: rightWidgetWidth,
+            h: rightWidgetHeight,
+            containerId: targetId,
+        };
+
+        if (fractional) {
+            Object.assign(a, {minW: 4, maxW: 6, minH: 4, maxH: 6});
+        }
+
+        if (mode === 'subtree') {
+            Object.assign(a, {w: 1, h: 1, containerId: 'small'});
+            Object.assign(b, {w: 1, h: 1, containerId: 'twig'});
+        }
+
+        return withGroupRows(
             {
-                i: 'a',
-                parent: 'left',
-                x: 0,
-                y: 0,
-                w: mode === 'occupied' ? 6 : fractional ? 4 : 2,
-                h: 4,
-                ...(fractional ? {minW: 4, maxW: 6, minH: 4, maxH: 6} : {}),
-                ...(mode === 'subtree' ? {w: 1, h: 1, containerId: 'small'} : {}),
+                salt: 'native-review',
+                counter: 1,
+                aliases: {},
+                connections: [],
+                items: ['a', 'b'].map((id) => ({id, type, namespace: 'default', data: {}})),
+                layout: [a, b],
             },
-            {
-                i: 'b',
-                parent: 'right',
-                x: 0,
-                y: mode === 'occupied' ? 4 : 0,
-                w: mode === 'nowrap' ? 11 : 6,
-                h: mode === 'occupied' ? 4 : 2,
-                ...(['occupied', 'nested'].includes(mode) ? {containerId: 'target'} : {}),
-                ...(mode === 'subtree'
-                    ? {parent: 'left', x: 0, y: 0, w: 1, h: 1, containerId: 'twig'}
-                    : {}),
-            },
-        ],
-        ...(['nested', 'occupied', 'subtree'].includes(mode)
-            ? {
-                  layoutVersion: 2 as const,
-                  containers: [
+            ['nested', 'occupied', 'subtree'].includes(mode)
+                ? [
                       {
-                          id: 'target',
+                          i: 'target',
                           parent: 'right',
                           x: 0,
                           y: 0,
                           w: mode === 'occupied' ? 6 : 12,
                           h: mode === 'occupied' ? 8 : 12,
-                          padding: [0, 0, 0, 0] as [number, number, number, number],
-                          gap: [0, 0] as [number, number],
-                          grid: {
-                              cols: mode === 'occupied' ? 6 : 12,
-                              rowHeight: 20,
-                              compactType: null,
+                          subGrid: {
+                              padding: [0, 0, 0, 0],
+                              gap: [0, 0],
+                              grid: {
+                                  cols: mode === 'occupied' ? 6 : 12,
+                                  rowHeight: 20,
+                                  compactType: null,
+                              },
                           },
-                      },
+                      } satisfies GroupRow,
                       ...(mode === 'subtree'
                           ? [
                                 {
-                                    id: 'small',
+                                    i: 'small',
                                     parent: 'left',
                                     x: 0,
                                     y: 0,
                                     w: 4,
                                     h: 4,
-                                    padding: [0, 0, 0, 0] as [number, number, number, number],
-                                    gap: [0, 0] as [number, number],
-                                    grid: {cols: 4, rowHeight: 20, compactType: null},
-                                },
+                                    subGrid: {
+                                        padding: [0, 0, 0, 0],
+                                        gap: [0, 0],
+                                        grid: {cols: 4, rowHeight: 20, compactType: null},
+                                    },
+                                } satisfies GroupRow,
                                 {
-                                    id: 'twig',
+                                    i: 'twig',
                                     parent: 'left',
                                     containerId: 'small',
                                     x: 2,
                                     y: 0,
                                     w: 2,
                                     h: 2,
-                                    padding: [0, 0, 0, 0] as [number, number, number, number],
-                                    gap: [0, 0] as [number, number],
-                                    grid: {cols: 2, rowHeight: 20, compactType: null},
-                                },
+                                    subGrid: {
+                                        padding: [0, 0, 0, 0],
+                                        gap: [0, 0],
+                                        grid: {cols: 2, rowHeight: 20, compactType: null},
+                                    },
+                                } satisfies GroupRow,
                             ]
                           : []),
-                  ],
-              }
-            : {}),
-    }));
+                  ]
+                : [],
+        );
+    });
     const [events, setEvents] = React.useState(0);
     const [veto, setVeto] = React.useState(mode === 'subtree');
     const admission = React.useRef<unknown[]>([]);

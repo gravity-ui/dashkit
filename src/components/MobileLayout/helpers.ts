@@ -1,5 +1,6 @@
 import type {ConfigItem, ConfigLayout} from '../../shared';
 import {DashKitProps} from '../DashKit';
+import {resolveLayout} from '../GridStack/document';
 
 const sortByOrderComparator = (prev: ConfigItem, next: ConfigItem, fieldName: keyof ConfigItem) => {
     const prevOrderId = prev[fieldName];
@@ -34,11 +35,12 @@ export const getSortedConfigItems = (
     const sortComparator = getWidgetsSortComparator(hasOrderId);
     const layoutById = new Map(config.layout.map((entry) => [entry.i, entry]));
 
-    const containers = config.containers;
-    if (containers?.length) {
+    if (config.layout.some(({subGrid}) => subGrid !== undefined)) {
+        const {containers, widgets} = resolveLayout(config.layout);
+        const widgetLayout = new Map(widgets.map((entry) => [entry.i, entry]));
         const entries = configItems.map((item) => ({
             ...item,
-            ...config.layout.find(({i}) => i === item.id),
+            ...widgetLayout.get(item.id),
         }));
         if (hasOrderId) {
             return entries.sort((a, b) => sortByOrderComparator(a, b, 'orderId'));

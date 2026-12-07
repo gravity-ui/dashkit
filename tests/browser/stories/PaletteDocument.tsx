@@ -2,6 +2,8 @@ import React from 'react';
 
 import {ActionPanel} from '../../../src/components/ActionPanel/ActionPanel';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
+import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
+import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config, ItemDropProps} from '../../../src/shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../../src/typings';
@@ -86,57 +88,70 @@ export function PaletteDocument({
         empty
             ? {salt: 'palette', counter: 1, aliases: {}, connections: [], items: [], layout: []}
             : admission
-              ? {
-                    salt: 'palette',
-                    counter: 1,
-                    aliases: {},
-                    connections: [],
-                    layoutVersion: 2,
-                    items: native ? [{id: 'existing', type, namespace: 'default', data: {}}] : [],
-                    layout: native ? [{i: 'existing', x: 0, y: 5, w: 2, h: 2}] : [],
-                    containers: ['blocked', 'allowed'].map((id, index) => ({
-                        id,
-                        x: index * 6,
-                        y: 0,
-                        w: 5,
-                        h: 4,
-                        padding: [0, 0, 0, 0],
-                        gap: [0, 0],
-                        grid: {cols: 5, rowHeight: 40, compactType: null},
-                    })),
-                }
-              : {
-                    salt: 'palette',
-                    counter: 1,
-                    aliases: {},
-                    connections: [],
-                    layoutVersion: 2,
-                    items: [{id: 'child', type, namespace: 'default', data: {}}],
-                    layout: [{i: 'child', containerId: 'inner', x: 1, y: 0, w: 1, h: 1}],
-                    containers: [
+              ? withGroupRows(
+                    {
+                        salt: 'palette',
+                        counter: 1,
+                        aliases: {},
+                        connections: [],
+                        items: native
+                            ? [{id: 'existing', type, namespace: 'default', data: {}}]
+                            : [],
+                        layout: native ? [{i: 'existing', x: 0, y: 5, w: 2, h: 2}] : [],
+                    },
+                    ['blocked', 'allowed'].map(
+                        (id, index) =>
+                            ({
+                                i: id,
+                                x: index * 6,
+                                y: 0,
+                                w: 5,
+                                h: 4,
+                                subGrid: {
+                                    padding: [0, 0, 0, 0],
+                                    gap: [0, 0],
+                                    grid: {cols: 5, rowHeight: 40, compactType: null},
+                                },
+                            }) satisfies GroupRow,
+                    ),
+                )
+              : withGroupRows(
+                    {
+                        salt: 'palette',
+                        counter: 1,
+                        aliases: {},
+                        connections: [],
+                        items: [{id: 'child', type, namespace: 'default', data: {}}],
+                        layout: [{i: 'child', containerId: 'inner', x: 1, y: 0, w: 1, h: 1}],
+                    },
+                    [
                         {
-                            id: 'box',
+                            i: 'box',
                             x: 4,
                             y: 0,
                             w: 4,
                             h: 4,
-                            padding: [0, 0, 0, 0],
-                            gap: [0, 0],
-                            grid: {cols: 4, rowHeight: 40, compactType: null},
-                        },
+                            subGrid: {
+                                padding: [0, 0, 0, 0],
+                                gap: [0, 0],
+                                grid: {cols: 4, rowHeight: 40, compactType: null},
+                            },
+                        } satisfies GroupRow,
                         {
-                            id: 'inner',
+                            i: 'inner',
                             containerId: 'box',
                             x: 1,
                             y: 1,
                             w: 2,
                             h: 2,
-                            padding: [0, 0, 0, 0],
-                            gap: [0, 0],
-                            grid: {cols: 2, rowHeight: 40, compactType: null},
-                        },
+                            subGrid: {
+                                padding: [0, 0, 0, 0],
+                                gap: [0, 0],
+                                grid: {cols: 2, rowHeight: 40, compactType: null},
+                            },
+                        } satisfies GroupRow,
                     ],
-                },
+                ),
     );
     const [pending, setPending] = React.useState<ItemDropProps>();
     const [drops, setDrops] = React.useState(0);
@@ -182,7 +197,6 @@ export function PaletteDocument({
                             DashKitGridStack.setItem({
                                 config: {
                                     ...config,
-                                    ...(pending.containers ? {containers: pending.containers} : {}),
                                 },
                                 groups: canvasGroups,
                                 item: {type, data: {}, layout: pending.itemLayout},

@@ -477,7 +477,7 @@ export class UpdateManager {
     }: {
         item: AddConfigItem;
         namespace: string;
-        layout: RegisterManagerPluginLayout;
+        layout: RegisterManagerPluginLayout & Pick<ConfigLayout, 'subGrid'>;
         config: Config;
         options?: AddNewItemOptions;
     }) {
@@ -490,7 +490,15 @@ export class UpdateManager {
         counter = newIdData.counter;
 
         const newItem = {...item, id: newIdData.id, data: newItemData.data, namespace};
-        const saveDefaultLayout = pick(layout, ['h', 'w', 'x', 'y', 'parent', 'containerId']);
+        const saveDefaultLayout = pick(layout, [
+            'h',
+            'w',
+            'x',
+            'y',
+            'parent',
+            'containerId',
+            'subGrid',
+        ]);
 
         const updateActions = {
             counter: {$set: counter},
