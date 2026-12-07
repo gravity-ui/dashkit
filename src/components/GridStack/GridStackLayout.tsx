@@ -661,6 +661,8 @@ class GridStackCanvas extends React.PureComponent {
             y: entry.y,
             w: entry.w,
             h: entry.h,
+            // Match static reflow: preserve host coordinates while compacting sibling widgets.
+            ...(container && {locked: true}),
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.
             minH: this.autoHeightItems.has(id) ? entry.minH : inheritedConstraints.minH,
