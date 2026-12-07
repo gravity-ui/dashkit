@@ -30,7 +30,7 @@ import {
 import {DashKitEngine} from './engine';
 import {
     GridStackWidthError,
-    fitWidgetHorizontally,
+    getFittedRootLayouts,
     getGridGeometry,
     getGridStackLayoutRects,
     visibleGeometry,
@@ -71,6 +71,7 @@ interface Gesture {
     sourceKey: string;
     width: number;
     height: number;
+    initialLayout: ConfigLayout[];
     cancelled?: boolean;
 }
 
@@ -624,7 +625,12 @@ class GridStackCanvas extends React.PureComponent {
         this.hosts.set(id, host);
         return host;
     }
-    private attach(id: string, entry: Omit<WidgetLayout, 'i'>, container = false) {
+    private attach(
+        id: string,
+        entry: Omit<WidgetLayout, 'i'>,
+        fittedRoots?: ReturnType<typeof getFittedRootLayouts>,
+        container = false,
+    ) {
         const key = getGridKey(entry);
         const record = this.grids.get(key);
         const previous = this.hosts.get(id);
@@ -651,19 +657,13 @@ class GridStackCanvas extends React.PureComponent {
                   )
                 : entry;
 
-        const {x, w} =
-            container ||
-            entry.containerId ||
-            id === TEMPORARY_ITEM_ID ||
-            this.context.temporaryLayout
-                ? entry
-                : fitWidgetHorizontally(entry, record.geometry.cols);
+        const {x, y, w, h} = fittedRoots?.get(key)?.get(id) ?? entry;
         const node = {
             id,
             x,
-            y: entry.y,
+            y,
             w,
-            h: entry.h,
+            h,
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.
             minH: this.autoHeightItems.has(id) ? entry.minH : inheritedConstraints.minH,
@@ -814,6 +814,12 @@ class GridStackCanvas extends React.PureComponent {
                 const {engine} = record;
                 engine.restoring = true;
             });
+            const fittedRoots = temporaryLayout
+                ? undefined
+                : getFittedRootLayouts({widgets: activeLayout, containers}, (key) => {
+                      const record = this.grids.get(key);
+                      return record && {...record.properties, cols: record.geometry.cols};
+                  });
             const pending = [...containers];
             const placedContainers = new Set<string>();
             for (let pass = 0; pending.length && pass <= containers.length; pass++) {
@@ -822,7 +828,7 @@ class GridStackCanvas extends React.PureComponent {
                     if (container.containerId && !placedContainers.has(container.containerId)) {
                         continue;
                     }
-                    const host = this.attach(container.id, container, true);
+                    const host = this.attach(container.id, container, fittedRoots, true);
                     if (!host) {
                         continue;
                     }
@@ -852,7 +858,7 @@ class GridStackCanvas extends React.PureComponent {
             configItems.forEach((item) => {
                 const entry = activeLayout.find(({i}) => i === item.id);
                 if (entry) {
-                    this.attach(item.id, entry);
+                    this.attach(item.id, entry, fittedRoots);
                 }
             });
             const temporary = temporaryLayout?.data.find(({i}) => i === TEMPORARY_ITEM_ID);
@@ -893,7 +899,7 @@ class GridStackCanvas extends React.PureComponent {
             });
             // Restore packing must match gestures so unrelated widgets do not jump on the next edit.
             const autoheightWidgets = new Set(this.context.adjustedLayoutIds);
-            this.grids.forEach((record) => {
+            this.grids.forEach((record, key) => {
                 const {engine, containerId} = record;
                 engine.restoring = false;
                 // Previous IDs keep the reset's final reflow before adjustment ends.
@@ -909,7 +915,9 @@ class GridStackCanvas extends React.PureComponent {
                         }
                     });
                 }
-                engine._packNodes();
+                if (!fittedRoots?.has(key)) {
+                    engine._packNodes();
+                }
             });
             this.autoheightWidgets = autoheightWidgets;
             [...this.grids]
@@ -1274,6 +1282,7 @@ class GridStackCanvas extends React.PureComponent {
             sourceKey: host.key,
             width: visible.width,
             height: visible.height,
+            initialLayout: this.readDocument(),
         };
         this.starting = true;
         try {
@@ -1424,12 +1433,18 @@ class GridStackCanvas extends React.PureComponent {
             );
             return;
         }
-        this.context.layoutChange(layout);
+        const changed = !isEqual(active.initialLayout, layout);
+        if (changed) {
+            this.context.layoutChange(layout);
+        }
         this.callback(
             active.resize ? this.context.onResizeStop : this.context.onDragStop,
             event,
             el,
         );
+        if (!changed) {
+            return;
+        }
         const affected = new Set([active.sourceKey, host?.key]);
         affected.forEach((key) => {
             if (key) {

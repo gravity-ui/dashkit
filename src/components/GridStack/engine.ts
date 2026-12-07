@@ -1,6 +1,7 @@
 import type {CompactType} from '../../typings';
 
 import {requireValue} from './invariants';
+import {packGrid} from './packing';
 import {GridStackEngine, Utils} from './runtime';
 import type {GridStackMoveOpts, GridStackNode} from './runtime';
 
@@ -101,67 +102,8 @@ export class DashKitEngine extends EngineBase {
         ) {
             return this;
         }
-        const horizontal =
-            this.mode.compactType === 'horizontal' || this.mode.compactType === 'horizontal-nowrap';
-        const axis = horizontal ? 'x' : 'y';
-        const ordered = [...this.nodes].sort((a, b) => {
-            // Legacy horizontal ties use the host's sort semantics, which differ across browsers.
-            if (horizontal) {
-                return a.x > b.x || (a.x === b.x && a.y > b.y) ? 1 : -1;
-            }
-            return a.y - b.y || a.x - b.x;
-        });
-        const placed: EngineNode[] = ordered.filter((node) => node.locked);
-        const advance = (nodeInput: EngineNode, target: number) => {
-            const node = nodeInput;
-            node[axis] += 1;
+        packGrid(this.nodes, this.column, this.mode.compactType, (node) => {
             node._dirty = true;
-            const index = ordered.indexOf(node);
-            for (let i = index + 1; i < ordered.length; i++) {
-                const other = ordered[i];
-                if (other.locked) {
-                    continue;
-                }
-                if (other.y > node.y + node.h) {
-                    break;
-                }
-                if (Utils.isIntercepted(node, other)) {
-                    advance(other, target + (horizontal ? node.w : node.h));
-                }
-            }
-            node[axis] = target;
-        };
-        ordered.forEach((nodeInput) => {
-            const node = nodeInput;
-            if (node.locked) {
-                return;
-            }
-            const before = {x: node.x, y: node.y};
-            if (!horizontal) {
-                node.y = Math.min(
-                    node.y,
-                    placed.reduce((bottom, other) => Math.max(bottom, other.y + other.h), 0),
-                );
-            }
-            while (node[axis] > 0 && !placed.some((other) => Utils.isIntercepted(node, other))) {
-                node[axis] = Math.max(0, node[axis] - 1);
-            }
-            let collision: EngineNode | undefined;
-            while ((collision = placed.find((other) => Utils.isIntercepted(node, other)))) {
-                advance(node, collision[axis] + (horizontal ? collision.w : collision.h));
-                if (horizontal && node.x + node.w > this.column) {
-                    node.x = this.column - node.w;
-                    node.y += 1;
-                    while (
-                        node.x > 0 &&
-                        !placed.some((other) => Utils.isIntercepted(node, other))
-                    ) {
-                        node.x = Math.max(0, node.x - 1);
-                    }
-                }
-            }
-            node._dirty = node._dirty || before.x !== node.x || before.y !== node.y;
-            placed.push(node);
         });
         return this;
     }

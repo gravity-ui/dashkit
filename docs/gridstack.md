@@ -103,6 +103,8 @@ Controlled changes can move widgets between zones and containers while preservin
 
 For snapshots, import `getGridStackLayoutRects` and its rectangle/root-grid types from `@gravity-ui/dashkit/helpers`. `getGridStackLayoutRects(config, rootGrids)` returns widget rectangles in unscaled CSS pixels, accumulating container origins and padding. Supply each root zone's width and effective `gridProperties`; use `__default` for the default zone. It does not mount a grid, mutate a configuration or wait for plugin content.
 
+When a saved root widget crosses the right edge, the canvas and snapshot projection fit it to the grid and apply the zone's compaction and overlap settings. With compaction disabled and overlap disallowed, fitted widgets move below collisions while existing gaps are retained.
+
 ## Packaging and local checks
 
 The entry has ESM, CommonJS and TypeScript declarations. GridStack's published native modules use extensionless ESM imports; the CommonJS build includes a transpiled copy of the pinned runtime and its license. Run the library build when changing the runtime or dependency version. The renderer imports CSS in both module formats and requires an application bundler or an appropriate CSS loader for Node rendering. The existing helpers entry exports the pure projector without native runtime or CSS imports and can be required directly in Node.
