@@ -51,12 +51,14 @@ export interface DashKitGroup {
     gridProperties?: (props: ReactGridLayoutProps) => ReactGridLayoutProps;
 }
 
+type ItemManipulationLayout = Layout & ConfigLayout;
+
 export type ItemManipulationCallback = (eventData: {
     group?: string;
-    layout: Layout[];
-    oldItem: Layout;
-    newItem: Layout;
-    placeholder: Layout;
+    layout: ItemManipulationLayout[];
+    oldItem: ItemManipulationLayout;
+    newItem: ItemManipulationLayout;
+    placeholder: ItemManipulationLayout;
     e: MouseEvent;
     element: HTMLElement;
 }) => void;

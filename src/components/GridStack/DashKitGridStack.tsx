@@ -11,7 +11,14 @@ import {registerManager} from '../DashKit/registration';
 import {DashKitDnDWrapper} from '../DashKitDnDWrapper/DashKitDnDWrapper';
 
 import {GridStackLayout} from './GridStackLayout';
-import {getGridKey, resolveLayout, validateConfig, validateGrid, validateLayout} from './document';
+import {
+    applyLayoutSnapshot,
+    getGridKey,
+    resolveLayout,
+    validateConfig,
+    validateGrid,
+    validateLayout,
+} from './document';
 import {DashKitEngine} from './engine';
 import {getEngineMode, getGridProperties} from './grid-properties';
 import {requireValue} from './invariants';
@@ -95,7 +102,7 @@ export class DashKitGridStack extends DashKitBase {
         options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'>;
         groups?: DashKitGroup[];
     }): Config {
-        const {rows, containers} = validateConfig(config, groups);
+        const document = validateConfig(config, groups);
         if (item.id) {
             const result = UpdateManager.editItem({
                 item,
@@ -110,6 +117,11 @@ export class DashKitGridStack extends DashKitBase {
             this.validateNestedLayout(result.layout, groups);
             return result;
         }
+        const {updateLayout, ...addOptions} = options;
+        const layoutConfig = updateLayout
+            ? {...config, layout: applyLayoutSnapshot(config.layout, updateLayout, groups)}
+            : config;
+        const {rows, containers} = updateLayout ? resolveLayout(layoutConfig.layout) : document;
         const addition = item as AddConfigItem;
         const defaults = addition.layout?.subGrid
             ? {x: 0, y: NaN, w: NaN, h: NaN}
@@ -123,7 +135,7 @@ export class DashKitGridStack extends DashKitBase {
             containers,
         );
         const needsReflow =
-            Boolean(options.updateLayout) ||
+            Boolean(updateLayout) ||
             Number.isFinite(layout.y) ||
             props.compactType === 'horizontal-nowrap';
         layout.w = Number.isFinite(layout.w) ? layout.w : props.cols;
@@ -148,10 +160,10 @@ export class DashKitGridStack extends DashKitBase {
         const next = UpdateManager.addItem({
             item: newItem,
             namespace,
-            config,
+            config: layoutConfig,
             layout,
             options: {
-                ...options,
+                ...addOptions,
                 reflowLayoutOptions: undefined,
                 excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
             },

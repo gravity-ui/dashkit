@@ -78,7 +78,7 @@ function validateSubGrid(i: string, subGrid: ConfigSubGrid) {
     }
 }
 
-export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) {
+function validateLayoutRows(layout: ConfigLayout[], groups?: DashKitGroup[]) {
     const zones = new Set(groups?.map(({id}) => id || DEFAULT_GROUP) || [DEFAULT_GROUP]);
 
     validateIds(layout.map(({i}) => i));
@@ -114,8 +114,22 @@ export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) 
 
         validateSubGrid(i, subGrid);
     }
+}
 
+export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) {
+    validateLayoutRows(layout, groups);
     return resolveLayout(layout);
+}
+
+export function applyLayoutSnapshot(
+    layout: ConfigLayout[],
+    snapshot: ConfigLayout[],
+    groups?: DashKitGroup[],
+) {
+    validateLayoutRows(snapshot, groups);
+
+    const byId = new Map(snapshot.map((row) => [row.i, row]));
+    return layout.map((row) => byId.get(row.i) ?? row);
 }
 
 export function validateGrid(props: ReactGridLayoutProps) {
@@ -206,6 +220,23 @@ export function resolveLayout(layout: ConfigLayout[]): ResolvedLayout {
     return {rows, widgets, containers};
 }
 
+export function projectLayoutRow(
+    entry: ConfigLayout,
+    current: Omit<ConfigLayout, 'i' | 'subGrid'>,
+): ConfigLayout {
+    const {parent, containerId, ...position} = current;
+    const {parent: _root, containerId: _owner, ...saved} = entry;
+    const next: ConfigLayout = {...saved, ...position};
+
+    if (containerId) {
+        next.containerId = containerId;
+    } else if (parent) {
+        next.parent = parent;
+    }
+
+    return next;
+}
+
 export function projectLayoutDocument(
     layout: ConfigLayout[],
     readPosition: (id: string) => Omit<ConfigLayout, 'i' | 'subGrid'> | undefined,
@@ -213,21 +244,7 @@ export function projectLayoutDocument(
     return layout.map((entry) => {
         const current = readPosition(entry.i);
 
-        if (!current) {
-            return entry;
-        }
-
-        const {parent, containerId, ...position} = current;
-        const {parent: _root, containerId: _owner, ...saved} = entry;
-        const next: ConfigLayout = {...saved, ...position};
-
-        if (containerId) {
-            next.containerId = containerId;
-        } else if (parent) {
-            next.parent = parent;
-        }
-
-        return next;
+        return current ? projectLayoutRow(entry, current) : entry;
     });
 }
 

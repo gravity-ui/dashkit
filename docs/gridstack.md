@@ -21,9 +21,13 @@ The component accepts the existing DashKit props, including groups, parameters, 
 
 The synchronous `change` event precedes `onChange`. Calling `event.preventDefault()` suppresses `onChange` and still advances the internal complete geometry baseline. A later parameter, copy or delete operation therefore uses the latest layout. The `layout` and `previousLayout` snapshots include group rows and widget rows. Use the complete snapshot to apply membership changes.
 
+Drag and resize callbacks return rows with the same ownership fields as the saved document. `group` identifies the gesture's source root zone. In `onDropDragOver`, the proposed item's `parent` still identifies the destination root zone for admission, including for a nested target.
+
 `onItemMountChange` and `onItemRender` describe plugin readiness. A layout event does not mean asynchronous content has finished rendering. Automatic widget height remains a visual adjustment; the original saved height is retained until an explicit resize or reset follows the existing DashKit contract. GridStack does not add lazy mount suppression to React plugins.
 
 For palette drops, `newLayout` contains every existing layout row, including group rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
+
+In GridStack, `options.updateLayout` takes full rows. Each matching ID replaces its row before reflow. A subset leaves the other rows in saved order.
 
 ```tsx
 onDrop={({newLayout, itemLayout, dragProps, commit}) => {

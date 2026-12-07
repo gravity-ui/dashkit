@@ -21,6 +21,7 @@ import {
     getGridKey,
     getGroupId,
     projectLayoutDocument,
+    projectLayoutRow,
     resolveLayout,
     validateConfig,
     validateGrid,
@@ -1225,13 +1226,20 @@ class GridStackCanvas extends React.PureComponent {
         const node = requireValue(el.gridstackNode, 'gesture native node');
         const host = requireValue(this.hosts.get(id), 'widget host');
         const record = requireValue(this.grids.get(host.key), 'host grid record');
-        const visible = visibleGeometry(position(id, node), record.geometry);
+        const geometry = position(id, node);
+        const visible = visibleGeometry(geometry, record.geometry);
         this.active = {
             id,
             resize: event.type === 'resizestart',
             oldItem: {
-                ...this.context.layout.find((entry) => entry.i === id),
-                ...position(id, node),
+                ...projectLayoutRow(
+                    this.context.layout.find((entry) => entry.i === id) ?? geometry,
+                    {
+                        ...geometry,
+                        parent: record.parent,
+                        containerId: record.containerId,
+                    },
+                ),
                 minW: node.minW,
                 minH: node.minH,
                 maxW: node.maxW,
@@ -1285,31 +1293,25 @@ class GridStackCanvas extends React.PureComponent {
             return;
         }
         const node = el.gridstackNode;
-        const destination = [...this.grids.values()].find(({grid}) => grid === node.grid);
+        const key = this.active.sourceKey;
+        const record = this.grids.get(key);
+        const destination = [...this.grids.values()].find(({grid}) => grid === node.grid) ?? record;
         const item = {
-            ...this.active.oldItem,
-            ...position(this.active.id, node),
-            parent: destination?.parent,
-            containerId: destination?.containerId,
+            ...projectLayoutRow(this.active.oldItem, {
+                ...position(this.active.id, node),
+                parent: destination?.parent,
+                containerId: destination?.containerId,
+            }),
             minW: node.minW,
             minH: node.minH,
             maxW: node.maxW,
             maxH: node.maxH,
         };
-        const key = this.active.sourceKey;
-        const record = this.grids.get(key);
         const placeholder =
-            event.type === 'drag' || event.type === 'resize'
-                ? {...position(this.active.id, node), placeholder: true}
-                : null;
+            event.type === 'drag' || event.type === 'resize' ? {...item, placeholder: true} : null;
         const data = {
             group: key.startsWith('zone:') ? getGroupId(key) : record?.parent || DEFAULT_GROUP,
-            layout: this.readDocument()
-                .filter((entry) => getGridKey(entry) === key)
-                .map((entry) => ({
-                    ...this.context.layout.find(({i}) => i === entry.i),
-                    ...entry,
-                })),
+            layout: this.readDocument().filter((entry) => getGridKey(entry) === key),
             oldItem: this.active.oldItem,
             newItem: item,
             // Legacy runtime sends null at start/stop although its public callback type omits null.

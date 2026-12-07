@@ -30,11 +30,14 @@ Plugins are required to create custom widgets.
 ### Props
 
 ```ts
+type ItemManipulationLayout = Layout & ConfigLayout;
+
 type ItemManipulationCallback = (eventData: {
-  layout: Layout[];
-  oldItem: Layout;
-  newItem: Layout;
-  placeholder: Layout;
+  group?: string;
+  layout: ItemManipulationLayout[];
+  oldItem: ItemManipulationLayout;
+  newItem: ItemManipulationLayout;
+  placeholder: ItemManipulationLayout;
   e: MouseEvent;
   element: HTMLElement;
 }) => void;
