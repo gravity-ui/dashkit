@@ -841,11 +841,12 @@ class GridStackCanvas extends React.PureComponent {
                 this.attach(TEMPORARY_ITEM_ID, temporary);
             }
             // Reordering saved items changes overlap stacking without replacing portal targets.
+            // Structural hosts retain their native order after a transfer.
             this.grids.forEach((record, key) => {
                 let next: HTMLElement | null = null;
                 [...configItems].reverse().forEach(({id}) => {
                     const host = this.hosts.get(id);
-                    if (host?.key === key) {
+                    if (host?.key === key && !host.container) {
                         if (host.el.nextElementSibling !== next) {
                             record.root.insertBefore(host.el, next);
                         }
