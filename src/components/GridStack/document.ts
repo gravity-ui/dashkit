@@ -1,12 +1,36 @@
 import {DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants/common';
 import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
-import type {Config, ConfigLayout, GridStackContainer} from '../../shared';
+import type {Config, ConfigItem, ConfigLayout, GridStackContainer} from '../../shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 function fail(message: string): never {
     throw new Error(`DashKitGridStack: ${message}`);
 }
 const positive = (value: number) => Number.isFinite(value) && value > 0;
+
+function getItemIds(items: ConfigItem[]) {
+    return items.flatMap((item) => [
+        item.id,
+        ...(item.data.tabs || []).map(({id}) => id),
+        ...(item.data.group || []).map(({id}) => id),
+    ]);
+}
+
+function validateIds(ids: string[]) {
+    const seen = new Set<string>();
+
+    for (const id of ids) {
+        if (!id || seen.has(id) || id === TEMPORARY_ITEM_ID) {
+            fail(`duplicate or reserved id "${id}"`);
+        }
+
+        seen.add(id);
+    }
+}
+
+export function validateItemIds(config: Config) {
+    validateIds(getItemIds(getAllConfigItems(config)));
+}
 
 export function validateConfig(config: Config, groups?: DashKitGroup[]) {
     if (
@@ -17,16 +41,7 @@ export function validateConfig(config: Config, groups?: DashKitGroup[]) {
         fail('config items, layout and optional containers must be arrays');
     }
     const items = getAllConfigItems(config);
-    validateLayout(
-        config.layout,
-        config.containers,
-        groups,
-        items.flatMap((item) => [
-            item.id,
-            ...(item.data.tabs || []).map(({id}) => id),
-            ...(item.data.group || []).map(({id}) => id),
-        ]),
-    );
+    validateLayout(config.layout, config.containers, groups, getItemIds(items));
     const layoutIds = new Set<string>();
     config.layout.forEach((entry) => {
         if (layoutIds.has(entry.i) || !items.some((item) => item.id === entry.i)) {
@@ -42,21 +57,15 @@ export function validateLayout(
     groups?: DashKitGroup[],
     itemIds = layout.map(({i}) => i),
 ) {
-    const ids = new Set<string>();
     const zones = new Set(groups?.map((group) => group.id || DEFAULT_GROUP) || [DEFAULT_GROUP]);
-    const addId = (id: string) => {
-        if (!id || ids.has(id) || id === TEMPORARY_ITEM_ID) {
-            fail(`duplicate or reserved id "${id}"`);
-        }
-        ids.add(id);
-    };
-    itemIds.forEach(addId);
     const containers = new Map(containerEntries.map((entry) => [entry.id, entry]));
+
+    validateIds([...itemIds, ...containerEntries.map(({id}) => id)]);
+
     containerEntries.forEach((container) => {
         if (container.id === DEFAULT_GROUP || zones.has(container.id)) {
             fail(`duplicate or reserved id "${container.id}"`);
         }
-        addId(container.id);
         if (
             !Array.isArray(container.padding) ||
             !Array.isArray(container.gap) ||
@@ -138,6 +147,8 @@ export const getGridKey = (entry: {parent?: string; containerId?: string}) =>
     entry.containerId ? `container:${entry.containerId}` : `zone:${entry.parent || DEFAULT_GROUP}`;
 
 export const getGroupId = (key: string) => key.slice('zone:'.length);
+
+export const getAutoColumnCount = (width: number) => Math.max(1, Math.round(width));
 
 export function configIds(config: Config) {
     return [...extractIdsFromConfig(config), ...(config.containers || []).map(({id}) => id)];

@@ -1,4 +1,5 @@
 import type {Config, ConfigLayout, GridStackContainer} from '../../shared';
+import type {DashKitChangeEvent} from '../../typings';
 import type {DashKitProps} from '../DashKit';
 
 export type GridStackLayoutRow = ConfigLayout & {
@@ -8,6 +9,11 @@ export type GridStackLayoutRow = ConfigLayout & {
 };
 
 export type GridStackConfig = Omit<Config, 'layout'> & {layout: GridStackLayoutRow[]};
+
+export type GridStackChangeEvent = Omit<DashKitChangeEvent, 'layout' | 'previousLayout'> & {
+    layout: GridStackLayoutRow[];
+    previousLayout: GridStackLayoutRow[];
+};
 
 export type DashKitGridStackProps = Omit<DashKitProps, 'config' | 'onChange'> & {
     config: GridStackConfig;

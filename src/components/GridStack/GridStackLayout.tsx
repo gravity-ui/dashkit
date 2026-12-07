@@ -17,6 +17,7 @@ import GridItem from '../GridItem/GridItem';
 import MobileLayout from '../MobileLayout/MobileLayout';
 
 import {
+    getAutoColumnCount,
     getContainerDescendants,
     getGridKey,
     getGroupId,
@@ -39,6 +40,8 @@ import {DDManager, GRIDSTACK_VERSION, GridStack} from './runtime';
 import type {DDElementHost, GridItemHTMLElement, GridStackNode, GridStackOptions} from './runtime';
 
 import './GridStack.scss';
+
+export const AutoColumnsContext = React.createContext<ReadonlySet<string> | undefined>(undefined);
 
 interface Host {
     el: GridItemHTMLElement;
@@ -102,7 +105,7 @@ const reflowAutoheight = (engine: DashKitEngine, ids: Set<string>) => {
     );
 };
 
-class GridStackCanvas extends React.PureComponent {
+class GridStackCanvas extends React.PureComponent<{autoColumns?: ReadonlySet<string>}> {
     static contextType = DashKitContext;
     declare context: DashKitCtxShape;
     private roots = new Map<string, HTMLElement>();
@@ -1374,6 +1377,19 @@ class GridStackCanvas extends React.PureComponent {
         let document: ReturnType<GridStackCanvas['readDocument']>;
         try {
             document = this.readDocument();
+            const autoColumns = this.props.autoColumns;
+
+            // The optimistic snapshot must match the columns resolved from the acknowledged width.
+            if (autoColumns?.size) {
+                document.containers = document.containers?.map((container) => {
+                    const cols = getAutoColumnCount(container.w);
+
+                    return autoColumns.has(container.id) && cols !== container.grid.cols
+                        ? {...container, grid: {...container.grid, cols}}
+                        : container;
+                });
+            }
+
             const {layout, containers} = document;
             const config = {
                 ...this.context.config,
@@ -1821,6 +1837,7 @@ class GridStackCanvas extends React.PureComponent {
 
 export function GridStackLayout() {
     const context = React.useContext(DashKitContext);
+    const autoColumns = React.useContext(AutoColumnsContext);
     const canvas = React.useRef<GridStackCanvas>(null);
     const mobile = React.useRef<MobileLayout>(null);
     React.useImperativeHandle(
@@ -1851,6 +1868,6 @@ export function GridStackLayout() {
             </DashKitContext.Provider>
         </div>
     ) : (
-        <GridStackCanvas ref={canvas} />
+        <GridStackCanvas ref={canvas} autoColumns={autoColumns} />
     );
 }

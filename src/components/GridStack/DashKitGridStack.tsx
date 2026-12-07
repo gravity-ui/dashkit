@@ -9,13 +9,13 @@ import {DashKitBase, _emitSymbol} from '../DashKit/DashKitBase';
 import {registerManager} from '../DashKit/registration';
 import {DashKitDnDWrapper} from '../DashKitDnDWrapper/DashKitDnDWrapper';
 
-import {GridStackLayout} from './GridStackLayout';
+import {AutoColumnsContext, GridStackLayout} from './GridStackLayout';
 import {configIds, getGridKey, validateConfig, validateGrid, validateLayout} from './document';
 import {DashKitEngine} from './engine';
 import {getEngineMode, getGridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
-import type {DashKitGridStackProps} from './types';
+import type {DashKitGridStackProps, GridStackChangeEvent} from './types';
 import {prepareUnifiedLayout} from './unified-layout-prototype';
 
 const GridStackView = withContext(GridStackLayout, gridStackLayoutAdapter);
@@ -227,29 +227,46 @@ export class DashKitGridStack extends DashKitBase {
 
     declare props: DashKitGridStackProps & typeof DashKitBase.defaultProps;
 
+    /**
+     * @experimental This API can change in minor releases.
+     * @param eventName Event name.
+     * @param handler Event handler.
+     * @returns Unsubscribe callback.
+     */
+    override on<T extends 'change'>(eventName: T, handler: (event: GridStackChangeEvent) => void) {
+        return super.on(eventName, handler);
+    }
+
     render() {
         const unified = prepareUnifiedLayout(this.props.config);
         const config = unified?.internal ?? this.props.config;
+
         validateConfig(config, this.props.groups);
         const content = (
-            <GridStackView
-                {...this.props}
-                registerManager={registerManager}
-                forwardedMetaRef={this.metaRef}
-                config={config}
-                onChange={
-                    unified
-                        ? (data) =>
-                              this.props.onChange({...data, config: unified.restore(data.config)})
-                        : this.props.onChange
-                }
-                emitDashKitEvent={
-                    unified
-                        ? (name, event) => this[_emitSymbol](name, unified.restoreEvent(event))
-                        : this[_emitSymbol]
-                }
-            />
+            <AutoColumnsContext.Provider value={unified?.autoColumns}>
+                <GridStackView
+                    {...this.props}
+                    registerManager={registerManager}
+                    forwardedMetaRef={this.metaRef}
+                    config={config}
+                    onChange={
+                        unified
+                            ? (data) =>
+                                  this.props.onChange({
+                                      ...data,
+                                      config: unified.restore(data.config),
+                                  })
+                            : this.props.onChange
+                    }
+                    emitDashKitEvent={
+                        unified
+                            ? (name, event) => this[_emitSymbol](name, unified.restoreEvent(event))
+                            : this[_emitSymbol]
+                    }
+                />
+            </AutoColumnsContext.Provider>
         );
+
         return !this.context && this.props.groups ? (
             <DashKitDnDWrapper>{content}</DashKitDnDWrapper>
         ) : (
