@@ -7,12 +7,12 @@ import {ActionPanel} from '../../../src/components/ActionPanel/ActionPanel';
 import {DashKit} from '../../../src/components/DashKit/DashKit';
 import type {DashKitLayoutRef} from '../../../src/components/DashKit/DashKitBase';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
-import {groupRows, withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
-import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {requireValue} from '../../../src/components/GridStack/invariants';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
+import type {GroupRow} from '../group-fixture';
+import {groupRows, withGroupRows} from '../group-fixture';
 
 import {PaletteDocument as PaletteDocumentFixture} from './PaletteDocument';
 import {PreviewOverlap as PreviewOverlapFixture} from './PreviewOverlap';

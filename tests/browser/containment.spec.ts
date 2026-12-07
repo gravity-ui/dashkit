@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 
 import type {Page} from '@playwright/test';
 
-import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {checked, storyUrl, test} from './fixtures';
+import {groupRows} from './group-fixture';
 import type {NativeElement} from './types';
 // Critical: yes. Native edits must preserve saved geometry and a usable editor.
 function containment(page: Page) {

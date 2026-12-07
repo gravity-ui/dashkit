@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 
-import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {boundary, strictLifecycle} from './boundary-utils';
 import {checked, storyUrl, test} from './fixtures';
+import {groupRows} from './group-fixture';
 import type {NativeElement} from './types';
 test('subtree admission, undo, cancellation and nested palette', async ({page, evidence}) => {
     const {frames, snapshot, sameRects, dragTo} = boundary(page);

@@ -4,10 +4,10 @@ import {ActionPanel} from '../../../src/components/ActionPanel/ActionPanel';
 import {DashKit} from '../../../src/components/DashKit/DashKit';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
 import {DashKitGridStack} from '../../../src/components/GridStack/DashKitGridStack';
-import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
-import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../../src/shared';
 import type {CompactType, DashKitGroup} from '../../../src/typings';
+import {withGroupRows} from '../group-fixture';
+import type {GroupRow} from '../group-fixture';
 
 const type = 'preview-overlap-contract';
 DashKitGridStack.reloadPlugins({

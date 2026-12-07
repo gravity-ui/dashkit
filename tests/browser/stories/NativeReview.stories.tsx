@@ -3,11 +3,11 @@ import React from 'react';
 import type {Meta, StoryFn} from '@storybook/react';
 
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
-import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
-import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup} from '../../../src/typings';
+import {withGroupRows} from '../group-fixture';
+import type {GroupRow} from '../group-fixture';
 
 const type = 'native-review-widget';
 DashKitGridStack.reloadPlugins({

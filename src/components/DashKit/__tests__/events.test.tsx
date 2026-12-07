@@ -21,12 +21,12 @@ jest.mock('../../GridLayout/GridLayout', () => {
     return ReactMock.forwardRef(() => null);
 });
 
+import {withGroupRows} from '../../../../tests/browser/group-fixture';
+import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import type {Config} from '../../../shared';
 import type {DashKitEventMap, DashKitLayoutPatch} from '../../../typings';
 import {emitDashKitChangeEvent} from '../../../utils';
 import {DashKit, _emitSymbol} from '../../DashKit';
-import {withGroupRows} from '../../GridStack/__tests__/group-fixture';
-import type {GroupRow} from '../../GridStack/__tests__/group-fixture';
 
 const TEST_CONFIG: Config = {
     salt: 'test',

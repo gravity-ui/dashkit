@@ -1,4 +1,4 @@
-import type {Config, ConfigLayout, ConfigSubGrid} from '../../../shared';
+import type {Config, ConfigLayout, ConfigSubGrid} from '../../src/shared';
 
 export type GroupRow = ConfigLayout & {subGrid: ConfigSubGrid};
 

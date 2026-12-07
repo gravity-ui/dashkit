@@ -58,9 +58,14 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
         };
         await drag();
         if (mode === 'nowrap' || mode === 'subtree') {
-            assert.equal(checked((await saved()).layout.find(({i}) => i === 'a')).parent, 'left');
+            const retained = (await saved()).layout;
+            const widgetRow = checked(retained.find(({i}) => i === 'a'));
+
             await expect(widget).toHaveCount(1);
             if (mode === 'subtree') {
+                assert.equal(widgetRow.containerId, 'small');
+                assert.equal(widgetRow.parent, undefined);
+                assert.equal(checked(retained.find(({i}) => i === 'small')).parent, 'left');
                 await page.getByRole('button', {name: 'Read admission', exact: true}).click();
                 const calls = JSON.parse(
                     checked(await page.locator('[data-qa="review-admission"]').textContent()),
@@ -77,8 +82,24 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                 await page.getByRole('button', {name: 'Allow subtree', exact: true}).click();
                 await drag();
                 await expect(page.locator('[data-qa="review-events"]')).not.toHaveText('0');
-                assert((await saved()).layout.every((item) => item.parent === 'right'));
+                const transferred = (await saved()).layout;
+                const owners = new Map([
+                    ['a', 'small'],
+                    ['b', 'twig'],
+                    ['small', 'target'],
+                    ['twig', 'small'],
+                ]);
+
+                for (const [id, owner] of owners) {
+                    const row = checked(transferred.find(({i}) => i === id));
+
+                    assert.equal(row.containerId, owner);
+                    assert.equal(row.parent, undefined);
+                }
+                assert.equal(checked(transferred.find(({i}) => i === 'target')).parent, 'right');
             } else {
+                assert.equal(widgetRow.parent, 'left');
+                assert.equal(widgetRow.containerId, undefined);
                 // A rejected target must leave the React portal host and following source gesture usable.
                 const beforeRecovery = await saved();
                 const eventsBeforeRecovery = Number(
@@ -116,8 +137,15 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
             }
         } else {
             await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
-            const entry = checked((await saved()).layout.find(({i}) => i === 'a'));
-            assert.equal(entry.parent, 'right');
+            const layout = (await saved()).layout;
+            const entry = checked(layout.find(({i}) => i === 'a'));
+            const owner = mode === 'nested' || mode === 'occupied' ? 'target' : undefined;
+
+            assert.equal(entry.parent, owner ? undefined : 'right');
+            assert.equal(entry.containerId, owner);
+            if (owner) {
+                assert.equal(checked(layout.find(({i}) => i === owner)).parent, 'right');
+            }
             if (mode === 'bounded' || mode === 'nested') {
                 assert.equal(entry.x, 9);
                 assert.equal(entry.y, 2);
@@ -138,9 +166,14 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                 await widget.waitFor();
                 await drag(true);
                 await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
-                const outside = checked((await saved()).layout.find(({i}) => i === 'a'));
-                assert.equal(outside.parent, 'right');
-                assert.equal(outside.containerId, mode === 'nested' ? 'target' : undefined);
+                const outsideLayout = (await saved()).layout;
+                const outside = checked(outsideLayout.find(({i}) => i === 'a'));
+
+                assert.equal(outside.parent, owner ? undefined : 'right');
+                assert.equal(outside.containerId, owner);
+                if (owner) {
+                    assert.equal(checked(outsideLayout.find(({i}) => i === owner)).parent, 'right');
+                }
                 assert.equal(outside.x, 10);
                 assert.equal(outside.y, 2);
             } else if (mode === 'fractional') {

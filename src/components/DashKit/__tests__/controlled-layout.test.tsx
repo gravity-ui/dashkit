@@ -29,14 +29,14 @@ import React from 'react';
 
 import {act, render} from '@testing-library/react';
 
+import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
+import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import {TEMPORARY_ITEM_ID} from '../../../constants/common';
 import {DashKitContext, DashKitDnDContext, DashkitOverlayControlsContext} from '../../../context';
 import type {DashKitCtxShape, OverlayControlsCtxShape} from '../../../context';
 import {type DashKitWithContextProps, withContext} from '../../../hocs/withContext';
 import type {Config, ItemDropProps} from '../../../shared';
 import {RegisterManager} from '../../../utils';
-import {groupRows, withGroupRows} from '../../GridStack/__tests__/group-fixture';
-import type {GroupRow} from '../../GridStack/__tests__/group-fixture';
 import {gridStackLayoutAdapter} from '../../GridStack/layout-adapter';
 import {DashKit, _emitSymbol} from '../DashKit';
 

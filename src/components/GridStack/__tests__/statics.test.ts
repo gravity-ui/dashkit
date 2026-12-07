@@ -1,13 +1,12 @@
 /** @jest-environment jsdom */
 
+import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
+import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import type {Config, ConfigLayout} from '../../../shared';
 import type {CompactType, DashKitGroup} from '../../../typings';
 import {DashKit} from '../../DashKit/DashKit';
 import {DashKitGridStack} from '../DashKitGridStack';
 import {DashKitEngine} from '../engine';
-
-import {groupRows, withGroupRows} from './group-fixture';
-import type {GroupRow} from './group-fixture';
 
 const type = 'gridstack-static-boundaries';
 DashKitGridStack.reloadPlugins({

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {groupRows} from '../../src/components/GridStack/__tests__/group-fixture';
 import type {Config} from '../../src/shared';
 
 import {checked, dropPalette, storyUrl, test} from './fixtures';
+import {groupRows} from './group-fixture';
 import type {NativeElement} from './types';
 
 async function hover(page: Page) {

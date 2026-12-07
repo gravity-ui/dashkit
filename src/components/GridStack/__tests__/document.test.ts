@@ -1,12 +1,11 @@
 /** @jest-environment jsdom */
 
+import {withGroupRows} from '../../../../tests/browser/group-fixture';
+import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import type {Config} from '../../../shared';
 import {DashKitGridStack} from '../DashKitGridStack';
 import {validateConfig, validateGrid} from '../document';
 import {getGridGeometry, getGridStackLayoutRects, visibleGeometry} from '../geometry';
-
-import {withGroupRows} from './group-fixture';
-import type {GroupRow} from './group-fixture';
 
 const container: GroupRow = {
     i: 'box',

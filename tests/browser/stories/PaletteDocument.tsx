@@ -2,11 +2,11 @@ import React from 'react';
 
 import {ActionPanel} from '../../../src/components/ActionPanel/ActionPanel';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
-import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
-import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config, ItemDropProps} from '../../../src/shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../../src/typings';
+import type {GroupRow} from '../group-fixture';
+import {withGroupRows} from '../group-fixture';
 
 const type = 'palette-document';
 function Child({id}: {id: string}) {

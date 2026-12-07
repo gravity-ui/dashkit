@@ -2,11 +2,11 @@ import React from 'react';
 
 import type {Meta, StoryFn} from '@storybook/react';
 
-import type {GroupRow} from '../../../src/components/GridStack/__tests__/group-fixture';
-import {withGroupRows} from '../../../src/components/GridStack/__tests__/group-fixture';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
+import {withGroupRows} from '../group-fixture';
+import type {GroupRow} from '../group-fixture';
 
 let identity = 0;
 class Widget extends React.Component<PluginWidgetProps> {

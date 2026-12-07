@@ -25,6 +25,8 @@ import React from 'react';
 
 import {act, fireEvent, render, within} from '@testing-library/react';
 
+import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
+import type {GroupRow} from '../../../../tests/browser/group-fixture';
 import {DEFAULT_GROUP} from '../../../constants';
 import type {Config} from '../../../shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../typings';
@@ -34,9 +36,6 @@ import {DashKitGridStack} from '../DashKitGridStack';
 import {requireValue} from '../invariants';
 import {DDManager, GridStack} from '../runtime';
 import type {GridItemHTMLElement} from '../runtime';
-
-import {groupRows, withGroupRows} from './group-fixture';
-import type {GroupRow} from './group-fixture';
 
 const type = 'gridstack-mounted-contract';
 const box: GroupRow = {
