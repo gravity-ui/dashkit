@@ -12,7 +12,6 @@ import {
     ItemsStateAndParams,
     ItemsStateAndParamsBase,
     PluginBase,
-    StateAndParamsMetaData,
     StringParams,
 } from '../types';
 
@@ -21,6 +20,7 @@ import {
     formQueueData,
     getAllConfigItems,
     getCurrentVersion,
+    getItemsStateAndParamsMeta,
     getMapItemsIgnores,
     hasActionParam,
     isGlobalGroupItemVisible,
@@ -322,11 +322,5 @@ export function getItemsStateAndParams({
     if (version === 1) {
         return result;
     }
-    const meta = {
-        [META_KEY]: itemsStateAndParams[META_KEY] as StateAndParamsMetaData,
-    };
-    return {
-        ...meta,
-        ...result,
-    };
+    return Object.assign({[META_KEY]: getItemsStateAndParamsMeta(itemsStateAndParams)}, result);
 }
