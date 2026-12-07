@@ -360,7 +360,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             const root = document.containers.find(({id}) => id === group);
             const savedById = new Map(this.context.layout.map((entry) => [entry.i, entry]));
             const project = (entry: ConfigLayout) =>
-                this.placeInGroup({...savedById.get(entry.i), ...entry}, entry, group);
+                this.placeInGroup(savedById.get(entry.i) ?? entry, entry, group);
 
             return {
                 group: root ? root.parent || DEFAULT_GROUP : group,
