@@ -214,7 +214,9 @@ for (const {legacy, nested, initialCompactType} of [
                 ) {
                     await drag('a', 300, dy);
                 } else {
-                    await drag('b', -300, dy);
+                    // Horizontal compaction starts b at x=4, where a 300px drag exits the viewport.
+                    const dx = !allowOverlap && compactType?.startsWith('horizontal') ? -200 : -300;
+                    await drag('b', dx, dy);
                 }
                 await page.waitForFunction(() => {
                     function required<T>(value: T | null | undefined): T {
