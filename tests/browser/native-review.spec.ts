@@ -7,6 +7,17 @@ import type {Config} from '../../src/shared';
 import {checked, test} from './fixtures';
 import type {NativeElement} from './types';
 
+function assertWidgetPlacement(layout: Config['layout'], root: string, owner?: string) {
+    const widget = checked(layout.find(({i}) => i === 'a'));
+
+    assert.equal(widget.containerId, owner);
+    assert.equal(widget.parent, owner ? undefined : root);
+    if (owner) {
+        assert.equal(checked(layout.find(({i}) => i === owner)).parent, root);
+    }
+    return widget;
+}
+
 // Critical: yes. Cross-grid editing must preserve portal hosts, coordinates, configured constraints and admission policy.
 for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'subtree']) {
     test(`native review ${mode} preserves transactional editing`, async ({page, evidence}) => {
@@ -59,13 +70,10 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
         await drag();
         if (mode === 'nowrap' || mode === 'subtree') {
             const retained = (await saved()).layout;
-            const widgetRow = checked(retained.find(({i}) => i === 'a'));
 
             await expect(widget).toHaveCount(1);
             if (mode === 'subtree') {
-                assert.equal(widgetRow.containerId, 'small');
-                assert.equal(widgetRow.parent, undefined);
-                assert.equal(checked(retained.find(({i}) => i === 'small')).parent, 'left');
+                assertWidgetPlacement(retained, 'left', 'small');
                 await page.getByRole('button', {name: 'Read admission', exact: true}).click();
                 const calls = JSON.parse(
                     checked(await page.locator('[data-qa="review-admission"]').textContent()),
@@ -98,8 +106,7 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                 }
                 assert.equal(checked(transferred.find(({i}) => i === 'target')).parent, 'right');
             } else {
-                assert.equal(widgetRow.parent, 'left');
-                assert.equal(widgetRow.containerId, undefined);
+                assertWidgetPlacement(retained, 'left');
                 // A rejected target must leave the React portal host and following source gesture usable.
                 const beforeRecovery = await saved();
                 const eventsBeforeRecovery = Number(
@@ -137,19 +144,12 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
             }
         } else {
             await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
-            const layout = (await saved()).layout;
-            const entry = checked(layout.find(({i}) => i === 'a'));
             const owner = mode === 'nested' || mode === 'occupied' ? 'target' : undefined;
+            const entry = assertWidgetPlacement((await saved()).layout, 'right', owner);
 
-            assert.equal(entry.parent, owner ? undefined : 'right');
-            assert.equal(entry.containerId, owner);
-            if (owner) {
-                assert.equal(checked(layout.find(({i}) => i === owner)).parent, 'right');
-            }
             if (mode === 'bounded' || mode === 'nested') {
                 assert.equal(entry.x, 9);
                 assert.equal(entry.y, 2);
-                assert.equal(entry.containerId, mode === 'nested' ? 'target' : undefined);
                 if (mode === 'nested') {
                     assert.equal(
                         await page
@@ -166,14 +166,8 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                 await widget.waitFor();
                 await drag(true);
                 await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
-                const outsideLayout = (await saved()).layout;
-                const outside = checked(outsideLayout.find(({i}) => i === 'a'));
+                const outside = assertWidgetPlacement((await saved()).layout, 'right', owner);
 
-                assert.equal(outside.parent, owner ? undefined : 'right');
-                assert.equal(outside.containerId, owner);
-                if (owner) {
-                    assert.equal(checked(outsideLayout.find(({i}) => i === owner)).parent, 'right');
-                }
                 assert.equal(outside.x, 10);
                 assert.equal(outside.y, 2);
             } else if (mode === 'fractional') {
@@ -188,7 +182,6 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
                     maxH: 5,
                 });
             } else {
-                assert.equal(entry.containerId, 'target');
                 const neighbour = checked((await saved()).layout.find(({i}) => i === 'b'));
                 assert(entry.y + entry.h <= neighbour.y || neighbour.y + neighbour.h <= entry.y);
                 assert(entry.y + entry.h <= 8 && neighbour.y + neighbour.h <= 8);
