@@ -805,12 +805,14 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
         const id = TEMPORARY_ITEM_ID;
         const {type} = temporaryLayout.dragProps;
+        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- The legacy placeholder renderer receives an undefined namespace.
+        const item = {id, type, data: {}} as ConfigItem;
 
         return (
             <GridItem
                 key={id}
                 id={id}
-                item={{id, type, data: {}} as ConfigItem}
+                item={item}
                 layout={temporaryLayout.data}
                 adjustWidgetLayout={this.adjustWidgetLayout}
                 isDragging={this.state.isDragging}

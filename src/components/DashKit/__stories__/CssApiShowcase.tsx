@@ -10,12 +10,13 @@ import {
 } from '@gravity-ui/icons';
 import {Icon} from '@gravity-ui/uikit';
 
-import {ActionPanel, DashKit} from '../../..';
+import {ActionPanel} from '../../..';
 
 import {Demo, DemoRow} from './Demo';
 import {getConfig} from './utils';
+import type {ShowcaseProps} from './utils';
 
-export const CssApiShowcase: React.FC = () => {
+export const CssApiShowcase: React.FC<ShowcaseProps> = ({Renderer}) => {
     const items = React.useMemo(
         () => [
             {
@@ -80,7 +81,7 @@ export const CssApiShowcase: React.FC = () => {
             <Demo title="Customization">
                 <DemoRow title="Component view">
                     <ActionPanel items={items} />
-                    <DashKit editMode={true} config={getConfig()} />
+                    <Renderer editMode={true} config={getConfig()} />
                 </DemoRow>
             </Demo>
         </>

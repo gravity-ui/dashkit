@@ -3,7 +3,14 @@ import React from 'react';
 import type {Meta, StoryFn} from '@storybook/react';
 
 import type {Config} from '../../../shared';
+import type {DashKitProps} from '../../DashKit/DashKit';
+import {CssApiShowcase} from '../../DashKit/__stories__/CssApiShowcase';
+import {DashKitDnDShowcase} from '../../DashKit/__stories__/DashKitDnDShowcase';
+import {DashKitGroupsShowcase} from '../../DashKit/__stories__/DashKitGroupsShowcase';
+import {DashKitShowcase} from '../../DashKit/__stories__/DashKitShowcase';
+import {DEFAULT_DASHKIT_ARGS} from '../../DashKit/__stories__/setup';
 import {DashKitGridStack} from '../DashKitGridStack';
+
 DashKitGridStack.reloadPlugins({
     type: 'flat-gridstack-example',
     renderer: ({data}) => <div>{String(data.text)}</div>,
@@ -29,7 +36,14 @@ function FlatExample({initialConfig = initial}: {initialConfig?: Config}) {
         <DashKitGridStack config={config} editMode onChange={({config: next}) => setConfig(next)} />
     );
 }
-export default {title: 'GridStack', component: FlatExample} satisfies Meta;
+export default {title: 'GridStack', component: DashKitGridStack} satisfies Meta;
+export const Default: StoryFn<DashKitProps> = (args) => <DashKitGridStack {...args} />;
+Default.args = DEFAULT_DASHKIT_ARGS;
+export const Showcase: StoryFn = () => <DashKitShowcase Renderer={DashKitGridStack} />;
+export const Customization: StoryFn = () => <CssApiShowcase Renderer={DashKitGridStack} />;
+export const DragNDrop: StoryFn = () => <DashKitDnDShowcase Renderer={DashKitGridStack} />;
+export const Groups: StoryFn = () => <DashKitGroupsShowcase Renderer={DashKitGridStack} />;
+
 export const Flat: StoryFn = () => <FlatExample />;
 
 export const NestedContainers: StoryFn = () => (

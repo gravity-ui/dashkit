@@ -66,6 +66,7 @@ const getParamsFromStateAndParams = ({
         // An existing group state entry without a params dictionary historically throws here.
         return Object.assign(
             {},
+            // SAFETY: Group state stores the child parameters by child ID, as written by changeGroupParams.
             (stateAndParams[widgetId].params as Record<string, StringParams>)[item.id],
         );
     }

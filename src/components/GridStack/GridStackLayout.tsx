@@ -1342,17 +1342,23 @@ class GridStackCanvas extends React.PureComponent {
         };
         const placeholder =
             event.type === 'drag' || event.type === 'resize' ? {...item, placeholder: true} : null;
-        const data = {
+        type CallbackPayload = Parameters<ItemManipulationCallback>[0];
+        const data: Omit<CallbackPayload, 'placeholder' | 'e'> & {
+            placeholder: CallbackPayload['placeholder'] | null;
+            e: Event;
+        } = {
             group: key.startsWith('zone:') ? getGroupId(key) : record?.parent || DEFAULT_GROUP,
             layout: this.readDocument().filter((entry) => getGridKey(entry) === key),
             oldItem: this.active.oldItem,
             newItem: item,
             // Legacy runtime sends null at start/stop although its public callback type omits null.
-            placeholder: placeholder as Parameters<ItemManipulationCallback>[0]['placeholder'],
-            e: event as MouseEvent,
+            placeholder,
+            e: event,
             element: el,
         };
-        callback(data);
+        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Preserve null placeholders and GridStack's synthetic gesture events in the legacy callback.
+        const notify = callback as (payload: typeof data) => void;
+        notify(data);
     }
     private finish(event: Event, el: GridItemHTMLElement) {
         if (!this.active || this.finishQueued) {
