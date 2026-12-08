@@ -109,7 +109,7 @@ The entry has ESM, CommonJS and TypeScript declarations. GridStack's published n
 
 The React peer range is unchanged. The new layout uses portals and the existing lifecycle shell; it does not require `createRoot` in consumer applications. Browser support follows modern GridStack requirements, including CSS variables and inline-size containment. ResizeObserver uses the existing polyfill when unavailable. A JavaScript build does not polyfill CSS features.
 
-The public stories include small flat and nested examples. Detailed native interaction fixtures live only under `tests/browser/stories` and are loaded with `DASHKIT_TEST_STORIES=1`. Native tests use Storybook's normal bundler and server; Playwright starts it automatically:
+The public GridStack stories reuse the DashKit scenarios and configurations and include small flat and nested examples. Detailed native interaction fixtures live only under `tests/browser/stories` and are loaded with `DASHKIT_TEST_STORIES=1`. Native tests use Storybook's normal bundler and server; Playwright starts it automatically:
 
 ```sh
 npx playwright install chromium

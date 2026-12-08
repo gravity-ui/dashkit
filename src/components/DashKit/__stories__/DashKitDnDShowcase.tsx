@@ -3,12 +3,13 @@ import React from 'react';
 import {ChartColumn, Copy, Heading, Sliders, TextAlignLeft} from '@gravity-ui/icons';
 import {Icon} from '@gravity-ui/uikit';
 
-import {ActionPanel, DashKit, DashKitDnDWrapper, DashKitProps} from '../../..';
+import {ActionPanel, DashKitDnDWrapper, DashKitProps} from '../../..';
 
 import {Demo, DemoRow} from './Demo';
 import {getConfig} from './utils';
+import type {ShowcaseProps} from './utils';
 
-export const DashKitDnDShowcase: React.FC = () => {
+export const DashKitDnDShowcase: React.FC<ShowcaseProps> = ({Renderer}) => {
     const onClick = () => {
         console.log('click');
     };
@@ -97,7 +98,7 @@ export const DashKitDnDShowcase: React.FC = () => {
             }
 
             if (data) {
-                const newConfig = DashKit.setItem({
+                const newConfig = Renderer.setItem({
                     item: {
                         data,
                         type,
@@ -114,7 +115,7 @@ export const DashKitDnDShowcase: React.FC = () => {
 
             dropProps.commit();
         },
-        [config],
+        [Renderer, config],
     );
 
     const onDragStart = React.useCallback(() => {
@@ -142,7 +143,7 @@ export const DashKitDnDShowcase: React.FC = () => {
         <DashKitDnDWrapper onDragStart={onDragStart} onDragEnd={onDragEnd}>
             <Demo title="Drag'n'Drop example">
                 <DemoRow title="Component view">
-                    <DashKit
+                    <Renderer
                         editMode={true}
                         config={config}
                         overlayControls={null}
