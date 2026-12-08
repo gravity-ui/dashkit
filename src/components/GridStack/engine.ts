@@ -11,17 +11,20 @@ export type EngineMode = {
     preventCollision?: boolean;
 };
 
-/** A per-grid engine: the stock maxRow simulators instantiate the stock class. */
-type EngineNode = GridStackNode & {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
+type EngineNodeState = GridStackNode & {
     _dirty?: boolean;
     _orig?: {x: number; y: number; w: number; h: number};
     _id?: number;
     _willFitPos?: GridStackMoveOpts;
 };
+
+type EngineNode = EngineNodeState & {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+};
+
 type Internals = {
     _packNodes(): GridStackEngine;
     _fixCollisions(
@@ -32,19 +35,19 @@ type Internals = {
     ): boolean;
     _notify(): GridStackEngine;
 };
-// GridStack strips its @internal methods from declarations, but supports engine subclasses.
-const EngineBase = GridStackEngine as unknown as new (
+// SAFETY: GridStack 12.6.0 ships these prototype methods and strips them from its declarations.
+const EngineBase = GridStackEngine as new (
     options?: ConstructorParameters<typeof GridStackEngine>[0],
 ) => GridStackEngine & Internals;
 
+/** A per-grid engine: the stock maxRow simulators instantiate the stock class. */
 export class DashKitEngine extends EngineBase {
     declare nodes: EngineNode[];
     mode: EngineMode = {};
     restoring = false;
     dropSize?: GridStackNode & {id: string; w: number; h: number};
 
-    nodeBoundFix(nodeInput: GridStackNode, resizing?: boolean) {
-        const node = nodeInput;
+    nodeBoundFix(node: EngineNodeState, resizing?: boolean) {
         if (this.restoring) {
             return this;
         }
@@ -53,7 +56,7 @@ export class DashKitEngine extends EngineBase {
             super.nodeBoundFix(node, resizing);
         } else {
             const {minW, minH, maxW, maxH, x, y, w, h} = node;
-            const {_dirty, _orig} = node as EngineNode;
+            const {_dirty, _orig} = node;
             delete node.minW;
             delete node.minH;
             delete node.maxW;
@@ -72,7 +75,7 @@ export class DashKitEngine extends EngineBase {
                     node.y = Math.max(0, Math.min(y ?? 0, (this.maxRow || Infinity) - node.h));
                 }
                 if (fractionalW || fractionalH) {
-                    (node as EngineNode)._dirty =
+                    node._dirty =
                         _dirty ||
                         (_orig
                             ? !Utils.samePos(node, _orig)
@@ -207,8 +210,7 @@ export class DashKitEngine extends EngineBase {
         return moved;
     }
 
-    willItFit(nodeInput: GridStackNode & {w: number; h: number}) {
-        const node = nodeInput;
+    willItFit(node: EngineNodeState & {w: number; h: number}) {
         const input =
             this.dropSize && (!node.id || node.id === this.dropSize.id)
                 ? {...node, ...this.dropSize}
@@ -241,7 +243,7 @@ export class DashKitEngine extends EngineBase {
         clone.addNode(candidate);
         const fits = !this.maxRow || clone.getRow() <= this.maxRow;
         if (fits) {
-            (node as EngineNode)._willFitPos = Utils.copyPos({}, candidate);
+            node._willFitPos = Utils.copyPos({}, candidate);
         }
         return fits;
     }
