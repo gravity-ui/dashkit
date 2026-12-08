@@ -137,9 +137,8 @@ function getAllowableChangedParams(
     const paramsTypeName = paramsSettings?.type || 'params';
     const isActionParamsMode = paramsTypeName === 'actionParams';
 
-    let allowedParams: StringParams = {};
     if (isActionParamsMode) {
-        allowedParams = pickActionParamsFromParams(stateAndParams.params, false);
+        const allowedParams = pickActionParamsFromParams(stateAndParams.params, false);
         return paramsSettings?.returnPrefix
             ? transformParamsToActionParams(allowedParams)
             : allowedParams;
@@ -153,6 +152,8 @@ function getAllowableChangedParams(
     const isGroupParamsApply =
         isObjectLike(stateParamsConf?.[item.id]) && !Array.isArray(stateParamsConf?.[item.id]);
 
+    let paramsConf: ItemStateAndParams['params'] | StringParams[string] = stateParamsConf;
+    let defaultParams: StringParams | undefined;
     if (isItemWithTabs(item)) {
         let tab;
         if ('state' in stateAndParams && stateAndParams.state?.tabId) {
@@ -163,12 +164,14 @@ function getAllowableChangedParams(
             tab = item.data.tabs.find(({id}) => id === tabId);
         }
         // The tab supplies allowed keys. Values come from the update, which can contain grouped parameters.
-        allowedParams = pick(stateParamsConf, Object.keys(tab?.params || {})) as StringParams;
+        defaultParams = tab?.params;
     } else {
-        const paramsConf = isGroupParamsApply ? stateParamsConf?.[item.id] : stateParamsConf;
         // Defaults supply allowed keys. Values can still be grouped if no child dictionary was selected.
-        allowedParams = pick(paramsConf, Object.keys(item.defaults || {})) as StringParams;
+        paramsConf = isGroupParamsApply ? stateParamsConf?.[item.id] : stateParamsConf;
+        defaultParams = item.defaults;
     }
+    // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Preserve grouped values even though the legacy return type is flat.
+    const allowedParams = pick(paramsConf, Object.keys(defaultParams || {})) as StringParams;
 
     if (
         !isGroupParamsApply &&
