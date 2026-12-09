@@ -61,6 +61,7 @@ export class DashKitNativeGrid extends NativeBase {
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
+    private pendingEntry?: AbortController;
     private readonly transformProbes = new Map<HTMLElement, HTMLElement>();
 
     constructor(root: HTMLElement, options: GridStackOptions) {
@@ -72,18 +73,53 @@ export class DashKitNativeGrid extends NativeBase {
             | undefined;
         if (target) {
             const enter = target._mouseEnter.bind(target);
+            const containsPointer = ({clientX, clientY}: MouseEvent) => {
+                const rect = root.getBoundingClientRect();
+                return (
+                    clientX >= rect.left &&
+                    clientX < rect.right &&
+                    clientY >= rect.top &&
+                    clientY < rect.bottom
+                );
+            };
             target.disable();
             target._mouseEnter = (event) => {
-                // GridStack synthesizes parent entry on nested leave even beyond the parent bounds.
-                const rect = root.getBoundingClientRect();
-                if (
-                    event.clientX >= rect.left &&
-                    event.clientX < rect.right &&
-                    event.clientY >= rect.top &&
-                    event.clientY < rect.bottom
-                ) {
+                this.clearPendingEntry();
+                if (containsPointer(event)) {
                     enter(event);
+                    return;
                 }
+                if (event.type !== 'mouseenter' || !DDManager.dragElement) {
+                    // A synthetic parent enter from a nested leave does not start tracking.
+                    return;
+                }
+
+                // A widget's gutter can receive mouseenter before the pointer reaches the grid.
+                const {ownerDocument} = root;
+                this.pendingEntry = new AbortController();
+                const {signal} = this.pendingEntry;
+                ownerDocument.addEventListener(
+                    'mousemove',
+                    (move) => {
+                        if (!DDManager.dragElement || target.disabled) {
+                            this.clearPendingEntry();
+                        } else if (
+                            containsPointer(move) &&
+                            root.contains(
+                                ownerDocument.elementFromPoint(move.clientX, move.clientY),
+                            )
+                        ) {
+                            this.clearPendingEntry();
+                            enter(move);
+                        }
+                    },
+                    {capture: true, signal},
+                );
+                root.addEventListener('mouseleave', this.clearPendingEntry, {signal});
+                ownerDocument.addEventListener('mouseup', this.clearPendingEntry, {
+                    capture: true,
+                    signal,
+                });
             };
             target.enable();
         }
@@ -92,6 +128,7 @@ export class DashKitNativeGrid extends NativeBase {
 
     destroy(removeDOM?: boolean) {
         document.removeEventListener('keydown', this.blockRotation, true);
+        this.clearPendingEntry();
         this.clearTransformProbes();
         return super.destroy(removeDOM);
     }
@@ -355,6 +392,11 @@ export class DashKitNativeGrid extends NativeBase {
             );
         }
     }
+
+    private clearPendingEntry = () => {
+        this.pendingEntry?.abort();
+        this.pendingEntry = undefined;
+    };
 
     private measureTransform(parent: HTMLElement): Transform {
         let probe = this.transformProbes.get(parent);
