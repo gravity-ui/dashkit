@@ -7,6 +7,28 @@ export function intersects(a: GridPosition, b: GridPosition) {
     return !(a.y >= b.y + b.h || a.y + a.h <= b.y || a.x + a.w <= b.x || a.x >= b.x + b.w);
 }
 
+export function packContainedGrid<Node extends GridPosition & {locked?: boolean}>(
+    nodes: Node[],
+    cols: number,
+    maxRows: number,
+    compactType: CompactType,
+    markDirty?: (node: Node) => void,
+) {
+    const packed = nodes.map(({x, y, w, h, locked}) => ({x, y, w, h, locked}));
+    packGrid(packed, cols, compactType);
+    // An overfull saved grid keeps every child at its original in-bounds position.
+    if (packed.some(({x, y, w, h}) => x + w > cols || y + h > maxRows)) {
+        return;
+    }
+    nodes.forEach((node, index) => {
+        const {x, y} = packed[index];
+        if (node.x !== x || node.y !== y) {
+            Object.assign(node, {x, y});
+            markDirty?.(node);
+        }
+    });
+}
+
 export function packGrid<Node extends GridPosition & {locked?: boolean}>(
     nodes: Node[],
     cols: number,

@@ -4,7 +4,7 @@ import type {ReactGridLayoutProps} from '../../typings';
 import {getGridKey, getGroupId, validateConfig, validateGrid} from './document';
 import type {ResolvedContainer} from './document';
 import {requireValue} from './invariants';
-import {packGrid} from './packing';
+import {packContainedGrid, packGrid} from './packing';
 import type {GridPosition} from './packing';
 
 export function getGridGeometry(width: number, props: ReactGridLayoutProps) {
@@ -70,18 +70,29 @@ function getPackedPositions(
         const {i, x, y, w, h, subGrid} = entry;
         insert(getGridKey(entry), {id: i, x, y, w, h, locked: Boolean(subGrid)});
     }
-    const gridSettings = new Map(containers.map(({id, grid}) => [`container:${id}`, grid]));
+    const gridSettings = new Map(
+        containers.map((container) => [`container:${container.id}`, container]),
+    );
     for (const [key, rows] of byGrid) {
+        const container = gridSettings.get(key);
         const properties: ReactGridLayoutProps | undefined =
-            gridSettings.get(key) ?? rootGrids[getGroupId(key)]?.gridProperties;
+            container?.grid ?? rootGrids[getGroupId(key)]?.gridProperties;
+        if (!properties || properties.allowOverlap) {
+            continue;
+        }
         const compactType =
-            properties?.compactType === undefined ? 'vertical' : properties.compactType;
-        if (
-            properties &&
-            !properties.allowOverlap &&
-            properties.verticalCompact !== false &&
-            compactType !== null
-        ) {
+            properties.compactType === undefined ? 'vertical' : properties.compactType;
+        if (container) {
+            const parentKey = getGridKey(container);
+            const parent = gridSettings.get(parentKey);
+            const parentProperties = parent
+                ? {...parent.grid, margin: parent.gap}
+                : rootGrids[getGroupId(parentKey)]?.gridProperties;
+            if (parentProperties) {
+                const maxRows = getContainerMaxRows(container, parentProperties);
+                packContainedGrid(rows, container.grid.cols, maxRows, compactType);
+            }
+        } else if (properties.verticalCompact !== false && compactType !== null) {
             packGrid(rows, properties.cols ?? 12, compactType);
         }
     }
