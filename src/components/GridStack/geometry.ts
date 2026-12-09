@@ -99,11 +99,19 @@ function getPackedPositions(
 
 // Project saved local geometry for snapshots without mutating the document or mounting a grid.
 export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRootGrids) {
+    return projectLayoutRects(config, rootGrids, true);
+}
+
+export function validateGridStackGeometry(config: Config, rootGrids: GridStackRootGrids) {
+    projectLayoutRects(config, rootGrids, false);
+}
+
+function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack: boolean) {
     const {containers, widgets} = validateConfig(
         config,
         Object.keys(rootGrids).map((id) => ({id})),
     );
-    const packed = getPackedPositions(config, widgets, containers, rootGrids);
+    const packed = pack ? getPackedPositions(config, widgets, containers, rootGrids) : undefined;
     const result: Record<string, GridStackLayoutRect> = Object.create(null);
     const grids = new Map<
         string,
@@ -202,7 +210,8 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);
         }
         checkExtent(entry.i, visibleGeometry(entry, grid.geometry), grid);
-        const rect = visibleGeometry(packed.get(entry.i) ?? entry, grid.geometry);
+        const position = packed?.get(entry.i) ?? entry;
+        const rect = visibleGeometry(position, grid.geometry);
         checkExtent(entry.i, rect, grid);
         result[entry.i] = {
             x: grid.x + rect.left,
