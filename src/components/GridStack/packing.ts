@@ -65,7 +65,13 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
         }
         let collision: Node | undefined;
         while ((collision = placed.find((other) => intersects(node, other)))) {
-            advance(node, collision[axis] + (horizontal ? collision.w : collision.h));
+            const target = collision[axis] + (horizontal ? collision.w : collision.h);
+            if (compact) {
+                advance(node, target);
+            } else {
+                // In saved order only already placed items obstruct the current row.
+                node[axis] = target;
+            }
             if (horizontal && node.x + node.w > cols) {
                 node.x = cols - node.w;
                 node.y += 1;

@@ -31,8 +31,8 @@ import {DashKitEngine} from './engine';
 import {
     GridStackWidthError,
     getGridGeometry,
-    getGridStackLayoutRects,
     getRestoredRootLayouts,
+    validateGridStackGeometry,
     visibleGeometry,
 } from './geometry';
 import {getEngineMode, getGridProperties} from './grid-properties';
@@ -732,7 +732,7 @@ class GridStackCanvas extends React.PureComponent {
                 continue;
             }
             try {
-                getGridStackLayoutRects(
+                validateGridStackGeometry(
                     {
                         ...config,
                         layout: config.layout.filter(

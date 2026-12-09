@@ -1,4 +1,5 @@
 import type {Config, ConfigLayout} from '../../shared';
+import {getAllConfigItems} from '../../shared';
 import type {ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey, getGroupId, validateConfig, validateGrid} from './document';
@@ -110,8 +111,67 @@ export type GridStackRootGrids = Record<
     {width: number; gridProperties: ReactGridLayoutProps}
 >;
 
+function getPackedPositions(
+    config: Config,
+    widgets: ConfigLayout[],
+    containers: ResolvedContainer[],
+    rootGrids: GridStackRootGrids,
+    fitted: ReadonlyMap<string, Map<string, GridPosition>>,
+) {
+    type Row = GridPosition & {id: string; locked?: boolean};
+    const locations = new Map<string, Row>();
+    const byGrid = new Map<string, Row[]>();
+    const insert = (key: string, row: Row) => {
+        let rows = byGrid.get(key);
+        if (!rows) {
+            rows = [];
+            byGrid.set(key, rows);
+        }
+        rows.push(row);
+        locations.set(row.id, row);
+    };
+    [...containers].reverse().forEach(({id, x, y, w, h, ...placement}) => {
+        insert(getGridKey(placement), {id, x, y, w, h, locked: true});
+    });
+    const widgetRows = new Map(widgets.map((entry) => [entry.i, entry]));
+    for (const {id} of getAllConfigItems(config)) {
+        const entry = widgetRows.get(id);
+        if (entry) {
+            const {x, y, w, h} = entry;
+            insert(getGridKey(entry), {id, x, y, w, h});
+        }
+    }
+    const gridSettings = new Map(containers.map(({id, grid}) => [`container:${id}`, grid]));
+    for (const [key, rows] of byGrid) {
+        if (fitted.has(key)) {
+            continue;
+        }
+        const properties: ReactGridLayoutProps | undefined =
+            gridSettings.get(key) ?? rootGrids[getGroupId(key)]?.gridProperties;
+        const compactType =
+            properties?.compactType === undefined ? 'vertical' : properties.compactType;
+        if (
+            properties &&
+            !properties.allowOverlap &&
+            properties.verticalCompact !== false &&
+            compactType !== null
+        ) {
+            packGrid(rows, properties.cols ?? 12, compactType);
+        }
+    }
+    return locations;
+}
+
 // Project saved local geometry for snapshots without mutating the document or mounting a grid.
 export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRootGrids) {
+    return projectLayoutRects(config, rootGrids, true);
+}
+
+export function validateGridStackGeometry(config: Config, rootGrids: GridStackRootGrids) {
+    projectLayoutRects(config, rootGrids, false);
+}
+
+function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack: boolean) {
     const {containers, widgets} = validateConfig(
         config,
         Object.keys(rootGrids).map((id) => ({id})),
@@ -139,6 +199,9 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
         {widgets, containers},
         (key) => rootGrids[getGroupId(key)]?.gridProperties,
     );
+    const packed = pack
+        ? getPackedPositions(config, widgets, containers, rootGrids, fitted)
+        : undefined;
     const checkExtent = (
         id: string,
         rect: ReturnType<typeof visibleGeometry>,
@@ -222,8 +285,11 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
         if (!grid) {
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);
         }
-
-        const rect = visibleGeometry(fitted.get(key)?.get(entry.i) ?? entry, grid.geometry);
+        checkExtent(entry.i, visibleGeometry(entry, grid.geometry), grid);
+        const rect = visibleGeometry(
+            fitted.get(key)?.get(entry.i) ?? packed?.get(entry.i) ?? entry,
+            grid.geometry,
+        );
         checkExtent(entry.i, rect, grid);
         result[entry.i] = {
             x: grid.x + rect.left,
