@@ -195,7 +195,7 @@ for (const mode of ['bounded', 'nested', 'nowrap', 'fractional', 'occupied', 'su
 }
 
 // Critical: no. Avoid duplicate forced layout while preserving live transformed pointer geometry.
-test('implicit live scale refresh uses at most two transform probes per drag motion', async ({
+test('implicit live zoom reuses transform probes during drag and removes them on release', async ({
     page,
     evidence,
 }) => {
@@ -206,6 +206,17 @@ test('implicit live scale refresh uses at most two transform probes per drag mot
     const original = checked(await host.boundingBox());
     const x = original.x + 50,
         y = original.y + 60;
+    const attachedProbes = () =>
+        page.evaluate(
+            () =>
+                [...document.querySelectorAll<HTMLElement>('[style]')].filter(
+                    (node) =>
+                        node.style.position === 'fixed' &&
+                        node.style.opacity === '0' &&
+                        node.style.width === '1px',
+                ).length,
+        );
+    const initialProbes = await attachedProbes();
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 5, y + 5);
@@ -236,7 +247,7 @@ test('implicit live scale refresh uses at most two transform probes per drag mot
         document.dispatchEvent(new Event('stop-transform-probe'));
         return Number(document.body.dataset.transformProbes);
     });
-    assert(probes > 0 && probes <= 2, `transform probes for one drag motion: ${probes}`);
+    assert.equal(probes, 0, 'a drag motion must reuse existing probes');
     await page.locator('[data-dashkit-engine]').evaluate((el) => {
         const parent = el.parentElement;
         if (!parent) {
@@ -258,6 +269,7 @@ test('implicit live scale refresh uses at most two transform probes per drag mot
     assert.equal(after.y - before.y, 1, JSON.stringify({before, after}));
     await page.mouse.up();
     await expect(page.locator('[data-qa="review-events"]')).toHaveText('1');
+    await expect.poll(attachedProbes).toBe(initialProbes);
     evidence.push({probes, before, after});
 });
 

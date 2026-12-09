@@ -61,6 +61,7 @@ export class DashKitNativeGrid extends NativeBase {
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
+    private readonly transformProbes = new Map<HTMLElement, HTMLElement>();
 
     constructor(root: HTMLElement, options: GridStackOptions) {
         super(root, options);
@@ -91,7 +92,15 @@ export class DashKitNativeGrid extends NativeBase {
 
     destroy(removeDOM?: boolean) {
         document.removeEventListener('keydown', this.blockRotation, true);
+        this.clearTransformProbes();
         return super.destroy(removeDOM);
+    }
+
+    clearTransformProbes() {
+        for (const probe of this.transformProbes.values()) {
+            probe.remove();
+        }
+        this.transformProbes.clear();
     }
 
     rotate() {
@@ -307,7 +316,7 @@ export class DashKitNativeGrid extends NativeBase {
         }
         const gridTransform =
             scale === undefined
-                ? Utils.getValuesFromTransformedElement(this.el)
+                ? this.measureTransform(this.el)
                 : {
                       xScale: 1 / scale,
                       yScale: 1 / scale,
@@ -345,6 +354,29 @@ export class DashKitNativeGrid extends NativeBase {
         }
     }
 
+    private measureTransform(parent: HTMLElement): Transform {
+        let probe = this.transformProbes.get(parent);
+        if (!probe) {
+            probe = parent.ownerDocument.createElement('div');
+            Utils.addElStyles(probe, {
+                position: 'fixed',
+                opacity: '0',
+                pointerEvents: 'none',
+                top: '0px',
+                left: '0px',
+                width: '1px',
+                height: '1px',
+                zIndex: '-999999',
+            });
+            parent.appendChild(probe);
+            this.transformProbes.set(parent, probe);
+        }
+
+        // Read live CSS zoom without mutating the DOM on every pointer move.
+        const {width, height, left, top} = probe.getBoundingClientRect();
+        return {xScale: 1 / width, yScale: 1 / height, xOffset: left, yOffset: top};
+    }
+
     private refreshResizableScale(
         el: GridItemHTMLElement,
         resizeInput: NativeResizable,
@@ -356,7 +388,7 @@ export class DashKitNativeGrid extends NativeBase {
         const resize = resizeInput;
         const resizeTransform =
             scale === undefined && el.parentElement
-                ? Utils.getValuesFromTransformedElement(el.parentElement)
+                ? this.measureTransform(el.parentElement)
                 : undefined;
         const nextScale = {
             x: resizeTransform?.xScale ?? xScale,
@@ -394,7 +426,7 @@ export class DashKitNativeGrid extends NativeBase {
         const previous = drag.dragTransform;
         const current =
             scale === undefined && drag.helperContainment
-                ? Utils.getValuesFromTransformedElement(drag.helperContainment)
+                ? this.measureTransform(drag.helperContainment)
                 : undefined;
         const dragXScale = current?.xScale ?? xScale;
         const dragYScale = current?.yScale ?? yScale;
@@ -412,8 +444,7 @@ export class DashKitNativeGrid extends NativeBase {
             drag.helperContainment &&
             (previous.xScale !== dragXScale || previous.yScale !== dragYScale)
         ) {
-            const transform =
-                current ?? Utils.getValuesFromTransformedElement(drag.helperContainment);
+            const transform = current ?? this.measureTransform(drag.helperContainment);
             // Keep the original unscaled grab point when zoom changes during a drag.
             offset.offsetX =
                 ((offset.offsetX + previous.xOffset) * previous.xScale) / dragXScale -
