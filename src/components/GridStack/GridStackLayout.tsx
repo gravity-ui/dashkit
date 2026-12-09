@@ -133,7 +133,6 @@ class GridStackCanvas extends React.PureComponent {
     private timer?: ReturnType<typeof setTimeout>;
     private lastReload = 0;
     private mounted = false;
-    private frame?: number;
     private resolvedRevision?: {layout: ConfigLayout[]; value: ReturnType<typeof resolveLayout>};
 
     componentDidMount() {
@@ -218,9 +217,6 @@ class GridStackCanvas extends React.PureComponent {
         this.mounted = false;
         this.clearPreview();
         clearTimeout(this.timer);
-        if (this.frame !== undefined) {
-            cancelAnimationFrame(this.frame);
-        }
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
         window.removeEventListener('dragend', this.clearPreview);
         window.removeEventListener('mouseup', this.preparePointerStop, true);
@@ -1329,15 +1325,8 @@ class GridStackCanvas extends React.PureComponent {
         if (!this.mounted || this.active?.cancelled) {
             return;
         }
+        // GridStack paints live geometry. Refresh React renderers once the gesture finishes.
         this.callback(this.active?.resize ? this.context.onResize : this.context.onDrag, event, el);
-        if (this.frame === undefined) {
-            this.frame = requestAnimationFrame(() => {
-                this.frame = undefined;
-                if (this.mounted) {
-                    this.forceUpdate();
-                }
-            });
-        }
     }
     private callback(
         callback: ItemManipulationCallback | undefined,
