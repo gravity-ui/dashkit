@@ -106,7 +106,7 @@ export class DashKitEngine extends EngineBase {
         );
     }
 
-    _packNodes() {
+    _packNodes(savedOrder?: ReadonlyMap<string, number>) {
         if (
             this.restoring ||
             this.batchMode ||
@@ -115,7 +115,15 @@ export class DashKitEngine extends EngineBase {
         ) {
             return this;
         }
-        packGrid(this.nodes, this.column, this.mode.compactType, (node) => {
+        // Restore ties follow saved rows. Native node order can change during interactions.
+        const nodes = savedOrder
+            ? [...this.nodes].sort(
+                  (a, b) =>
+                      (savedOrder.get(a.id ?? '') ?? Number.MAX_SAFE_INTEGER) -
+                      (savedOrder.get(b.id ?? '') ?? Number.MAX_SAFE_INTEGER),
+              )
+            : this.nodes;
+        packGrid(nodes, this.column, this.mode.compactType, (node) => {
             node._dirty = true;
         });
         return this;

@@ -1,5 +1,4 @@
 import type {Config, ConfigLayout} from '../../shared';
-import {getAllConfigItems} from '../../shared';
 import type {ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey, getGroupId, validateConfig, validateGrid} from './document';
@@ -51,8 +50,7 @@ export type GridStackRootGrids = Record<
 >;
 
 function getPackedPositions(
-    config: Config,
-    widgets: ConfigLayout[],
+    layout: ConfigLayout[],
     containers: ResolvedContainer[],
     rootGrids: GridStackRootGrids,
 ) {
@@ -68,16 +66,9 @@ function getPackedPositions(
         rows.push(row);
         locations.set(row.id, row);
     };
-    [...containers].reverse().forEach(({id, x, y, w, h, ...placement}) => {
-        insert(getGridKey(placement), {id, x, y, w, h, locked: true});
-    });
-    const widgetRows = new Map(widgets.map((entry) => [entry.i, entry]));
-    for (const {id} of getAllConfigItems(config)) {
-        const entry = widgetRows.get(id);
-        if (entry) {
-            const {x, y, w, h} = entry;
-            insert(getGridKey(entry), {id, x, y, w, h});
-        }
+    for (const entry of layout) {
+        const {i, x, y, w, h, subGrid} = entry;
+        insert(getGridKey(entry), {id: i, x, y, w, h, locked: Boolean(subGrid)});
     }
     const gridSettings = new Map(containers.map(({id, grid}) => [`container:${id}`, grid]));
     for (const [key, rows] of byGrid) {
@@ -107,11 +98,11 @@ export function validateGridStackGeometry(config: Config, rootGrids: GridStackRo
 }
 
 function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack: boolean) {
-    const {containers, widgets} = validateConfig(
+    const {rows, containers, widgets} = validateConfig(
         config,
         Object.keys(rootGrids).map((id) => ({id})),
     );
-    const packed = pack ? getPackedPositions(config, widgets, containers, rootGrids) : undefined;
+    const packed = pack ? getPackedPositions(rows, containers, rootGrids) : undefined;
     const result: Record<string, GridStackLayoutRect> = Object.create(null);
     const grids = new Map<
         string,

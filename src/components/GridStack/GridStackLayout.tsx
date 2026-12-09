@@ -96,7 +96,11 @@ const gridDepth = ({grid}: GridRecord) => {
     return depth;
 };
 
-const reflowAutoheight = (engine: DashKitEngine, ids: Set<string>) => {
+const reflowAutoheight = (
+    engine: DashKitEngine,
+    ids: Set<string>,
+    savedOrder?: ReadonlyMap<string, number>,
+) => {
     const adjusted = engine.nodes.filter((node) =>
         ids.has(requireValue(node.id, 'autoheight widget id')),
     );
@@ -104,7 +108,7 @@ const reflowAutoheight = (engine: DashKitEngine, ids: Set<string>) => {
         return true;
     }
     adjusted.sort((a, b) => a.y - b.y || a.x - b.x).forEach((node) => engine._fixCollisions(node));
-    engine._packNodes();
+    engine._packNodes(savedOrder);
     return (
         (!engine.maxRow || engine.getRow() <= engine.maxRow) &&
         !engine.nodes.some((node) => engine.collide(node))
@@ -902,6 +906,7 @@ class GridStackCanvas extends React.PureComponent {
                 }
             });
             // Restore packing must match gestures so unrelated widgets do not jump on the next edit.
+            const savedOrder = new Map(layout.map(({i}, index) => [i, index]));
             const autoheightWidgets = new Set(this.context.adjustedLayoutIds);
             this.grids.forEach((record) => {
                 const {engine, containerId} = record;
@@ -917,8 +922,9 @@ class GridStackCanvas extends React.PureComponent {
                     fits = reflowAutoheight(
                         engine,
                         new Set([...autoheightWidgets, ...this.autoheightWidgets]),
+                        savedOrder,
                     );
-                    engine._packNodes();
+                    engine._packNodes(savedOrder);
                 } finally {
                     for (const node of savedGroups) {
                         delete node.locked;
