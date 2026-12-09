@@ -38,9 +38,10 @@ export const getSortedConfigItems = (
     if (config.layout.some(({subGrid}) => subGrid !== undefined)) {
         const {containers, widgets} = resolveLayout(config.layout);
         const widgetLayout = new Map(widgets.map((entry) => [entry.i, entry]));
-        const entries = configItems
-            .filter(({id}) => widgetLayout.has(id))
-            .map((item) => ({...item, ...widgetLayout.get(item.id)}));
+        const entries = configItems.flatMap((item) => {
+            const layout = widgetLayout.get(item.id);
+            return layout ? [{...item, ...layout}] : [];
+        });
         if (hasOrderId) {
             return entries.sort((a, b) => sortByOrderComparator(a, b, 'orderId'));
         }

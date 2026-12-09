@@ -1,5 +1,6 @@
 import React from 'react';
 
+import isFunction from 'lodash/isFunction';
 import {flushSync} from 'react-dom';
 import type {Layout as RGLLayout} from 'react-grid-layout';
 // @ts-expect-error - utils is not exported in type definitions
@@ -574,7 +575,7 @@ class DragOverLayout extends ReactGridLayout {
     }
     private handlesGridEvent({target}: MouseEvent) {
         const grid =
-            target && 'closest' in target && typeof target.closest === 'function'
+            target && 'closest' in target && isFunction(target.closest)
                 ? target.closest('.react-grid-layout')
                 : undefined;
         return !grid || grid === this.getInnerElement();

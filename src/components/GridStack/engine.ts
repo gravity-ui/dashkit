@@ -1,7 +1,7 @@
 import type {CompactType} from '../../typings';
 
 import {requireValue} from './invariants';
-import {packGrid} from './packing';
+import {packContainedGrid, packGrid} from './packing';
 import {GridStackEngine, Utils} from './runtime';
 import type {GridStackMoveOpts, GridStackNode} from './runtime';
 
@@ -109,12 +109,12 @@ export class DashKitEngine extends EngineBase {
         );
     }
 
-    _packNodes(savedOrder?: ReadonlyMap<string, number>) {
+    _packNodes(savedOrder?: ReadonlyMap<string, number>, restoreMaxRows?: number) {
         if (
             this.restoring ||
             this.batchMode ||
             this.mode.allowOverlap ||
-            this.mode.compactType === null
+            (this.mode.compactType === null && restoreMaxRows === undefined)
         ) {
             return this;
         }
@@ -126,9 +126,12 @@ export class DashKitEngine extends EngineBase {
                       (savedOrder.get(b.id ?? '') ?? Number.MAX_SAFE_INTEGER),
               )
             : this.nodes;
-        packGrid(nodes, this.column, this.mode.compactType, (node) => {
-            node._dirty = true;
-        });
+        const markDirty = (node: EngineNode) => Object.assign(node, {_dirty: true});
+        if (restoreMaxRows === undefined) {
+            packGrid(nodes, this.column, this.mode.compactType, markDirty);
+        } else {
+            packContainedGrid(nodes, this.column, restoreMaxRows, this.mode.compactType, markDirty);
+        }
         return this;
     }
 
