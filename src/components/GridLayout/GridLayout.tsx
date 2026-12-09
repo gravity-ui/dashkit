@@ -1,5 +1,6 @@
 import React from 'react';
 
+import isEqual from 'lodash/isEqual';
 import isFunction from 'lodash/isFunction';
 import isObject from 'lodash/isObject';
 import isString from 'lodash/isString';
@@ -141,15 +142,34 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             return;
         }
 
-        const correspondedLayoutItemIndex = layout.findIndex(
-            (layoutItem) => layoutItem.i === widgetId,
-        );
+        const entry = layout.find(({i}) => i === widgetId);
+        if (!entry) {
+            return;
+        }
 
-        memorizeOriginalLayout(
-            widgetId,
-            {...layout[correspondedLayoutItemIndex]},
-            adjustedWidgetLayout,
-        );
+        let adjusted = adjustedWidgetLayout;
+        if (entry.containerId) {
+            const maxRows = this._memoGroupsProps[entry.containerId]?.maxRows ?? Infinity;
+            const remaining = maxRows - entry.y;
+            if (remaining <= 0) {
+                return;
+            }
+
+            const {h, minH, maxH} = adjusted;
+            if (Math.max(h, minH ?? 0, maxH ?? 0) > remaining) {
+                adjusted = {
+                    ...adjusted,
+                    h: Math.min(h, remaining),
+                    ...(minH !== undefined && {minH: Math.min(minH, remaining)}),
+                    ...(maxH !== undefined && {maxH: Math.min(maxH, remaining)}),
+                };
+                if (this.context.adjustedLayoutIds.includes(widgetId) && isEqual(entry, adjusted)) {
+                    return;
+                }
+            }
+        }
+
+        memorizeOriginalLayout(widgetId, {...entry}, adjusted);
     };
 
     get pluginsRefs(): PluginRef[] {
@@ -948,16 +968,16 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
         const activeLayout = this.getActiveLayout();
         const groupedLayout = activeLayout.reduce<Record<string, ConfigLayout[]>>((memo, item) => {
-            const owner = item.containerId || item.parent;
-            if (owner) {
+            const owner = getLayoutOwner(item);
+            if (owner === DEFAULT_GROUP) {
+                defaultRenderLayout.push(item);
+            } else {
                 if (!memo[owner]) {
                     memo[owner] = [];
                 }
 
                 memo[owner].push(item);
                 layoutMap[item.i] = owner;
-            } else {
-                defaultRenderLayout.push(item);
             }
 
             return memo;
@@ -1103,19 +1123,23 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
     private saveLayout(layout: ConfigLayout[]) {
         const {groups, registerManager, layoutChange} = this.context;
-        if (hasNestedLayout(layout)) {
+        layoutChange(layout, (savedLayout) => {
+            if (!hasNestedLayout(savedLayout)) {
+                return true;
+            }
+
             try {
-                const document = validateLayout(layout, groups);
+                const document = validateLayout(savedLayout, groups);
                 validateNestedLayout(document, registerManager.gridLayout, groups);
+                return true;
             } catch {
                 // Restore every owner affected by a rejected native gesture.
                 this.setState(({layoutRestoreRevision}) => ({
                     layoutRestoreRevision: layoutRestoreRevision + 1,
                 }));
-                return;
+                return false;
             }
-        }
-        layoutChange(layout);
+        });
     }
 
     private placeInGroup(saved: ConfigLayout, geometry: ConfigLayout, group: string) {
