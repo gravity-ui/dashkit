@@ -139,8 +139,16 @@ class GridStackCanvas extends React.PureComponent {
         const Observer = isFunction(globalThis.ResizeObserver)
             ? globalThis.ResizeObserver
             : ResizeObserverPolyfill;
-        this.observer = new Observer(() => {
-            if (!this.active && !this.preview) {
+        this.observer = new Observer((entries) => {
+            if (
+                !this.active &&
+                !this.preview &&
+                [...this.grids.values()].some(
+                    (record) =>
+                        entries.some(({target}) => target === record.wrapper) &&
+                        this.gridSizeChanged(record),
+                )
+            ) {
                 this.sync();
             }
         });
@@ -944,6 +952,20 @@ class GridStackCanvas extends React.PureComponent {
             record.wrapper.remove();
         }
         this.grids.delete(key);
+    }
+    private gridSizeChanged({wrapper, root, properties, geometry}: GridRecord) {
+        const width = properties.width ?? wrapper.clientWidth;
+        if (!width && properties.width === undefined && root.style.width) {
+            return false;
+        }
+        // Auto-sized height is an output of the grid, so its own writes must not restart sync.
+        const fixed = properties.autoSize === false || properties.style?.height !== undefined;
+        return (
+            !isEqual(geometry, getGridGeometry(width, properties)) ||
+            (fixed &&
+                root.style.height !==
+                    `${Math.max(0, wrapper.clientHeight - 2 * geometry.paddingY)}px`)
+        );
     }
     private updateGrid(recordInput: GridRecord, key: string) {
         const record = recordInput;
