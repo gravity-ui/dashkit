@@ -13,15 +13,19 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
     compactType: CompactType,
     markDirty?: (node: Node) => void,
 ) {
+    const compact = compactType !== null;
     const horizontal = compactType === 'horizontal' || compactType === 'horizontal-nowrap';
     const axis = horizontal ? 'x' : 'y';
-    const ordered = [...nodes].sort((a, b) => {
-        // Legacy horizontal ties use the host's sort semantics, which differ across browsers.
-        if (horizontal) {
-            return a.x > b.x || (a.x === b.x && a.y > b.y) ? 1 : -1;
-        }
-        return a.y - b.y || a.x - b.x;
-    });
+    const ordered = [...nodes];
+    if (compact) {
+        ordered.sort((a, b) => {
+            // Legacy horizontal ties use the host's sort semantics, which differ across browsers.
+            if (horizontal) {
+                return a.x > b.x || (a.x === b.x && a.y > b.y) ? 1 : -1;
+            }
+            return a.y - b.y || a.x - b.x;
+        });
+    }
     const placed: Node[] = ordered.filter((node) => node.locked);
     const advance = (nodeInput: Node, target: number) => {
         const node = nodeInput;
@@ -48,14 +52,16 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
             return;
         }
         const before = {x: node.x, y: node.y};
-        if (!horizontal) {
-            node.y = Math.min(
-                node.y,
-                placed.reduce((bottom, other) => Math.max(bottom, other.y + other.h), 0),
-            );
-        }
-        while (node[axis] > 0 && !placed.some((other) => intersects(node, other))) {
-            node[axis] = Math.max(0, node[axis] - 1);
+        if (compact) {
+            if (!horizontal) {
+                node.y = Math.min(
+                    node.y,
+                    placed.reduce((bottom, other) => Math.max(bottom, other.y + other.h), 0),
+                );
+            }
+            while (node[axis] > 0 && !placed.some((other) => intersects(node, other))) {
+                node[axis] = Math.max(0, node[axis] - 1);
+            }
         }
         let collision: Node | undefined;
         while ((collision = placed.find((other) => intersects(node, other)))) {

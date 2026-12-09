@@ -31,7 +31,7 @@ export function visibleGeometry(
     };
 }
 
-export function getFittedRootLayouts(
+export function getRestoredRootLayouts(
     {widgets, containers}: {widgets: ConfigLayout[]; containers: ResolvedContainer[]},
     getProperties: (key: string) => ReactGridLayoutProps | undefined,
 ) {
@@ -51,49 +51,39 @@ export function getFittedRootLayouts(
     }
     for (const [key, entries] of entriesByRoot) {
         const properties = getProperties(key);
-        const cols = properties?.cols ?? DEFAULT_COLS;
-        if (!properties || !entries.some(({x, w}) => x + w > cols)) {
+        if (!properties) {
             continue;
         }
-
-        const positions = new Map<string, GridPosition>();
-        const placed: GridPosition[] = [];
-        const shifted: GridPosition[] = [];
+        const cols = properties.cols ?? DEFAULT_COLS;
+        const compactType = properties.verticalCompact === false ? null : properties.compactType;
+        const positions = new Map<string, GridPosition & {locked?: boolean}>();
         containers
             .filter((entry) => getGridKey(entry) === key)
             .reverse()
-            .forEach(({id, x, y, w, h}) => {
-                const position = {x, y, w, h};
-                positions.set(id, position);
-                placed.push(position);
-            });
+            .forEach(({id, x, y, w, h}) => positions.set(id, {x, y, w, h, locked: true}));
+
+        let fitted = false;
+        let overlaps = false;
         entries.forEach(({i, x, y, w, h}) => {
             // Match legacy bounds by shifting left and retaining as much width as the grid allows.
             const width = Math.min(w, cols);
             const position = {x: Math.min(x, cols - width), y, w: width, h};
-            positions.set(i, position);
-            if (position.x !== x || position.w !== w) {
-                shifted.push(position);
-            } else {
-                placed.push(position);
-            }
-        });
-        if (!properties.allowOverlap) {
-            const compactType =
-                properties.verticalCompact === false ? null : properties.compactType;
-            if (compactType === null) {
-                // Preserve gaps and resolve the intersections caused by fitting a saved widget.
-                shifted.forEach((position) => {
-                    let collision = placed.find((other) => intersects(position, other));
-                    while (collision) {
-                        position.y = collision.y + collision.h;
-                        collision = placed.find((other) => intersects(position, other));
+            fitted ||= position.x !== x || position.w !== w;
+            if (!properties.allowOverlap && !overlaps) {
+                for (const other of positions.values()) {
+                    if (intersects(position, other)) {
+                        overlaps = true;
+                        break;
                     }
-                    placed.push(position);
-                });
-            } else {
-                packGrid([...positions.values()], cols, compactType);
+                }
             }
+            positions.set(i, position);
+        });
+        if (!fitted && (!overlaps || compactType === 'horizontal-nowrap')) {
+            continue;
+        }
+        if (!properties.allowOverlap) {
+            packGrid([...positions.values()], cols, compactType);
         }
         result.set(key, positions);
     }
@@ -145,7 +135,7 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
         const geometry = getGridGeometry(width, gridProperties);
         grids.set(`zone:${id}`, {x: geometry.paddingX, y: geometry.paddingY, geometry});
     });
-    const fitted = getFittedRootLayouts(
+    const fitted = getRestoredRootLayouts(
         {widgets, containers},
         (key) => rootGrids[getGroupId(key)]?.gridProperties,
     );

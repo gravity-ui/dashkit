@@ -103,7 +103,7 @@ Controlled changes can move widgets between zones and containers while preservin
 
 For snapshots, import `getGridStackLayoutRects` and its rectangle/root-grid types from `@gravity-ui/dashkit/helpers`. `getGridStackLayoutRects(config, rootGrids)` returns widget rectangles in unscaled CSS pixels, accumulating container origins and padding. Supply each root zone's width and effective `gridProperties`; use `__default` for the default zone. It does not mount a grid, mutate a configuration or wait for plugin content.
 
-When a saved root widget crosses the right edge, the canvas and snapshot projection fit it to the grid and apply the zone's compaction and overlap settings. With compaction disabled and overlap disallowed, fitted widgets move below collisions while existing gaps are retained.
+The canvas and snapshot projection fit saved root widgets to the right edge before resolving collisions using the zone's compaction and overlap settings. With compaction disabled and overlap disallowed, widgets are resolved in saved layout order and retain their gaps unless they collide.
 
 ## Packaging and local checks
 

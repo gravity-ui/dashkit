@@ -30,9 +30,9 @@ import {
 import {DashKitEngine} from './engine';
 import {
     GridStackWidthError,
-    getFittedRootLayouts,
     getGridGeometry,
     getGridStackLayoutRects,
+    getRestoredRootLayouts,
     visibleGeometry,
 } from './geometry';
 import {getEngineMode, getGridProperties} from './grid-properties';
@@ -628,7 +628,7 @@ class GridStackCanvas extends React.PureComponent {
     private attach(
         id: string,
         entry: Omit<WidgetLayout, 'i'>,
-        fittedRoots?: ReturnType<typeof getFittedRootLayouts>,
+        restoredRoots?: ReturnType<typeof getRestoredRootLayouts>,
         container = false,
     ) {
         const key = getGridKey(entry);
@@ -663,7 +663,7 @@ class GridStackCanvas extends React.PureComponent {
                   )
                 : entry;
 
-        const {x, y, w, h} = fittedRoots?.get(key)?.get(id) ?? entry;
+        const {x, y, w, h} = restoredRoots?.get(key)?.get(id) ?? entry;
         const node = {
             id,
             x,
@@ -814,9 +814,9 @@ class GridStackCanvas extends React.PureComponent {
                 const {engine} = record;
                 engine.restoring = true;
             });
-            const fittedRoots = temporaryLayout
+            const restoredRoots = temporaryLayout
                 ? undefined
-                : getFittedRootLayouts({widgets: activeLayout, containers}, (key) => {
+                : getRestoredRootLayouts({widgets: activeLayout, containers}, (key) => {
                       const record = this.grids.get(key);
                       return record && {...record.properties, cols: record.geometry.cols};
                   });
@@ -828,7 +828,7 @@ class GridStackCanvas extends React.PureComponent {
                     if (container.containerId && !placedContainers.has(container.containerId)) {
                         continue;
                     }
-                    const host = this.attach(container.id, container, fittedRoots, true);
+                    const host = this.attach(container.id, container, restoredRoots, true);
                     if (!host) {
                         continue;
                     }
@@ -858,7 +858,7 @@ class GridStackCanvas extends React.PureComponent {
             configItems.forEach((item) => {
                 const entry = activeLayout.find(({i}) => i === item.id);
                 if (entry) {
-                    this.attach(item.id, entry, fittedRoots);
+                    this.attach(item.id, entry, restoredRoots);
                 }
             });
             const temporary = temporaryLayout?.data.find(({i}) => i === TEMPORARY_ITEM_ID);
@@ -915,7 +915,7 @@ class GridStackCanvas extends React.PureComponent {
                         }
                     });
                 }
-                if (!fittedRoots?.has(key)) {
+                if (!restoredRoots?.has(key)) {
                     engine._packNodes();
                 }
             });
