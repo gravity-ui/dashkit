@@ -122,6 +122,7 @@ class GridStackCanvas extends React.PureComponent {
     private pluginCallbacks = new Map<string, (value: PluginRef) => void>();
     private autoheightWidgets = new Set<string>();
     private observer?: ResizeObserver;
+    private resizedDuringGesture = false;
     private syncing = false;
     private appliedContext?: DashKitContextValue;
     private active?: Gesture;
@@ -141,14 +142,17 @@ class GridStackCanvas extends React.PureComponent {
             : ResizeObserverPolyfill;
         this.observer = new Observer((entries) => {
             if (
-                !this.active &&
-                !this.preview &&
-                [...this.grids.values()].some(
+                ![...this.grids.values()].some(
                     (record) =>
                         entries.some(({target}) => target === record.wrapper) &&
                         this.gridSizeChanged(record),
                 )
             ) {
+                return;
+            }
+            if (this.active) {
+                this.resizedDuringGesture = true;
+            } else if (!this.preview) {
                 this.sync();
             }
         });
@@ -180,12 +184,15 @@ class GridStackCanvas extends React.PureComponent {
                 this.cancelGesture(active);
             }
         }
-        if (!this.active && this.appliedContext !== this.context) {
+        if (!this.active && (this.appliedContext !== this.context || this.resizedDuringGesture)) {
             const previous = this.appliedContext;
             const nativeLayout = this.nativeLayout;
+            const resized = this.resizedDuringGesture;
             this.nativeLayout = undefined;
+            this.resizedDuringGesture = false;
             if (
                 previous &&
+                !resized &&
                 previous.externalLayoutRevision === this.context.externalLayoutRevision &&
                 previous.temporaryLayout === this.context.temporaryLayout &&
                 previous.dragProps === this.context.dragProps &&
@@ -196,10 +203,11 @@ class GridStackCanvas extends React.PureComponent {
                 ((this.preview &&
                     previous.config === this.context.config &&
                     previous.layout === this.context.layout) ||
-                    (nativeLayout &&
+                    (!this.preview &&
                         previous.configItems === this.context.configItems &&
                         isEqual(previous.adjustedLayoutIds, this.context.adjustedLayoutIds) &&
-                        isEqual(nativeLayout, this.context.layout))) &&
+                        (previous.layout === this.context.layout ||
+                            (nativeLayout && isEqual(nativeLayout, this.context.layout))))) &&
                 [...this.grids].every(([key, record]) => {
                     const properties = this.getProperties(key);
                     return (
@@ -207,13 +215,7 @@ class GridStackCanvas extends React.PureComponent {
                             (this.roots.get(key) === record.wrapper &&
                                 record.wrapper.firstElementChild === record.root)) &&
                         isEqual(record.properties, properties) &&
-                        isEqual(
-                            record.geometry,
-                            getGridGeometry(
-                                properties.width ?? record.wrapper.clientWidth,
-                                properties,
-                            ),
-                        )
+                        (!this.preview || !this.gridSizeChanged(record))
                     );
                 })
             ) {
