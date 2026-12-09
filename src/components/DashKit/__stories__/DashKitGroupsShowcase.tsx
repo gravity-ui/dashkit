@@ -7,6 +7,7 @@ import {
     ActionPanel,
     ConfigItem,
     ConfigLayout,
+    DashKit,
     DashKitDnDWrapper,
     DashKitGroup,
     DashKitProps,
@@ -331,8 +332,8 @@ export const DashKitGroupsShowcase: React.FC<ShowcaseProps> = ({Renderer}) => {
                         onChange={onChange}
                         onDrop={onDrop}
                         overlayMenuItems={overlayMenuItems}
-                        onDragStart={updateConfigOrder}
-                        onResizeStart={updateConfigOrder}
+                        onDragStart={Renderer === DashKit ? updateConfigOrder : undefined}
+                        onResizeStart={Renderer === DashKit ? updateConfigOrder : undefined}
                         context={context}
                     />
                     <ActionPanel items={items} />

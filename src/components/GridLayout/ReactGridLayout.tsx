@@ -377,6 +377,9 @@ class DragOverLayout extends ReactGridLayout {
     };
 
     extendedOnDragOver = (e: MouseEvent): false | void => {
+        if (!this.handlesGridEvent(e)) {
+            return false;
+        }
         this.props.onBeforeDragOver?.();
         return this.parentOnDragOver(e);
     };
@@ -407,6 +410,7 @@ class DragOverLayout extends ReactGridLayout {
     mouseMoveHandler = (e: MouseEvent): void => {
         if (
             this.isSharedDragTarget() &&
+            this.handlesGridEvent(e) &&
             this.props.group !== this.props.dragStateRef?.current.sourceGroup
         ) {
             if (!(e as MouseEvent & {nativeEvent?: MouseEvent}).nativeEvent) {
@@ -426,7 +430,7 @@ class DragOverLayout extends ReactGridLayout {
     };
 
     mouseUpHandler = (e: MouseEvent): void => {
-        if (this.isSharedDragTarget()) {
+        if (this.isSharedDragTarget() && this.handlesGridEvent(e)) {
             e.preventDefault();
             const {droppingItem} = this.props;
             const {layout} = this.state;
@@ -567,6 +571,13 @@ class DragOverLayout extends ReactGridLayout {
         }
 
         target?.dispatchEvent(new MouseEvent('mousemove', position));
+    }
+    private handlesGridEvent({target}: MouseEvent) {
+        const grid =
+            target && 'closest' in target && typeof target.closest === 'function'
+                ? target.closest('.react-grid-layout')
+                : undefined;
+        return !grid || grid === this.getInnerElement();
     }
 }
 

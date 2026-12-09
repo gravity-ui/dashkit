@@ -27,7 +27,7 @@ Drag and resize callbacks return rows with the same ownership fields as the save
 
 For palette drops, `newLayout` contains every existing layout row, including group rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
 
-In GridStack, `options.updateLayout` takes full rows. Each matching ID replaces its row before reflow. A subset leaves the other rows in saved order.
+In GridStack, `options.updateLayout` merges the supplied fields into each matching row. Set `options.replaceLayoutRows` to `true` to apply full rows and clear omitted fields such as `parent` or `containerId`. A subset leaves the other rows in saved order.
 
 ```tsx
 onDrop={({newLayout, itemLayout, dragProps, commit}) => {
@@ -35,7 +35,7 @@ onDrop={({newLayout, itemLayout, dragProps, commit}) => {
     config,
     groups,
     item: {type: dragProps.type, data: {}, layout: itemLayout},
-    options: {updateLayout: newLayout},
+    options: {updateLayout: newLayout, replaceLayoutRows: true},
   }));
   commit();
 }}
@@ -97,7 +97,7 @@ Set `subGrid.grid.cols` to `'auto'` for one column per rounded host width unit, 
 
 Container padding has four independent sides and is separate from the child gap. Child grids inherit interaction flags and resize handles from their root zone; their persisted grid settings determine sizing, compaction, overlap and optional row bounds. Zone callbacks are not copied onto every nested grid. Contained child editing is bounded by the container’s usable height after padding and gap conversion; an optional `maxRows` can tighten that bound. The inferred bound is never saved, and valid fractional geometry is retained. Invalid native proposals are restored before a document transaction is emitted. Plugin autoheight is visual: nested height and its height constraints are capped to the remaining usable rows without changing the saved height or growing the parent; resetting restores the saved height.
 
-The component validates duplicate/reserved IDs, geometry, padding, gaps, missing membership, cycles and conflicting membership before applying a document. Invalid input throws an explanatory error. The measured geometry and snapshot projection also reject nonpositive usable content width/height or children exceeding their container bounds; padding does not silently enlarge a saved container. Remove or move a container's children explicitly before deleting it; removing a nonempty container does not silently delete its subtree. Pass a nested configuration to `DashKitGridStack`; the legacy component explicitly rejects it.
+The component validates duplicate/reserved IDs, geometry, padding, gaps, missing membership, cycles and conflicting membership before applying a document. Invalid input throws an explanatory error. The measured geometry and snapshot projection also reject nonpositive usable content width/height or children exceeding their container bounds; padding does not silently enlarge a saved container. Remove or move a container's children explicitly before deleting it; removing a nonempty container does not silently delete its subtree. Both renderers accept the saved nested document. RGL renders a child grid for each group and preserves local coordinates when emitting a layout change.
 
 Controlled changes can move widgets between zones and containers while preserving their plugin instance and portal target. Native dragging supports cross-zone and nested transfers, including whole container subtrees. Destinations validate available space and converted size constraints before admission. With a bounded destination, a release outside the reachable surface commits the last accepted bounded preview. With an unbounded destination, leaving past its far edge returns the preview to the source; releasing then saves that source placement. Escape cancels the transaction. Palette dragging previews collision changes without saving them; rejected or canceled drops restore neighbors and leave the next edit usable. Resizing a container respects the extents of its children. Mobile mode traverses the hierarchy and renders each widget once using the existing mobile presentation.
 

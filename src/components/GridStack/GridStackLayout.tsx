@@ -642,7 +642,13 @@ class GridStackCanvas extends React.PureComponent {
             }
             return undefined;
         }
-        const host = previous || this.createHost(id, key, container);
+        if (previous && previous.container !== container) {
+            previous.dragObserver?.disconnect();
+            this.grids.get(previous.key)?.grid.removeWidget(previous.el, false, false);
+            previous.el.remove();
+        }
+        const host =
+            previous?.container === container ? previous : this.createHost(id, key, container);
         host.lastRecord = record;
         if (host.key !== key) {
             this.grids.get(host.key)?.grid.removeWidget(host.el, false, false);
@@ -664,6 +670,8 @@ class GridStackCanvas extends React.PureComponent {
             y,
             w,
             h,
+            // Match static reflow: preserve host coordinates while compacting sibling widgets.
+            ...(container && {locked: true}),
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.
             minH: this.autoHeightItems.has(id) ? entry.minH : inheritedConstraints.minH,
@@ -789,15 +797,7 @@ class GridStackCanvas extends React.PureComponent {
                             (root) => root === record.root || root.contains(record.wrapper),
                         )
                     ) {
-                        record.root.removeEventListener('dragover', this.paletteOver);
-                        record.root.removeEventListener('drop', this.paletteDrop);
-                        record.root.removeEventListener('dragleave', this.paletteLeave);
-                        this.observer?.unobserve(record.wrapper);
-                        record.grid.destroy(false);
-                        if (record.containerId) {
-                            record.wrapper.remove();
-                        }
-                        this.grids.delete(key);
+                        this.destroyGrid(key, record);
                     }
                 });
             this.roots.forEach((wrapper, key) => {
@@ -927,9 +927,7 @@ class GridStackCanvas extends React.PureComponent {
                         record.containerId &&
                         !containers.some(({id}) => id === record.containerId)
                     ) {
-                        record.grid.destroy(false);
-                        this.observer?.unobserve(record.wrapper);
-                        this.grids.delete(key);
+                        this.destroyGrid(key, record);
                         return;
                     }
                     this.updateGrid(record, key);
@@ -947,6 +945,17 @@ class GridStackCanvas extends React.PureComponent {
             this.forceUpdate();
         }
     };
+    private destroyGrid(key: string, record: GridRecord) {
+        record.root.removeEventListener('dragover', this.paletteOver);
+        record.root.removeEventListener('drop', this.paletteDrop);
+        record.root.removeEventListener('dragleave', this.paletteLeave);
+        this.observer?.unobserve(record.wrapper);
+        record.grid.destroy(false);
+        if (record.containerId) {
+            record.wrapper.remove();
+        }
+        this.grids.delete(key);
+    }
     private updateGrid(recordInput: GridRecord, key: string) {
         const record = recordInput;
         const properties = this.getProperties(key);
@@ -1037,10 +1046,20 @@ class GridStackCanvas extends React.PureComponent {
         const right = entries.reduce((max, entry) => Math.max(max, entry.x + entry.w), 0);
         const bottom = entries.reduce((max, entry) => Math.max(max, entry.y + entry.h), 0);
         const [top, paddingRight, paddingBottom, left] = container.padding;
-        const minWidth = right * child.geometry.stepX - child.geometry.gapX + left + paddingRight;
+        const paddingWidth = left + paddingRight + parent.geometry.gapX;
+        const autoColumns = this.resolvedLayout.rows.find(({i}) => i === id)?.subGrid?.grid.cols;
+        // In auto mode the child's step changes with the host width. The child needs enough
+        // columns for its right edge and the host needs enough room for its padding.
+        const minW =
+            autoColumns === 'auto'
+                ? Math.max(Math.ceil(right), Math.floor(paddingWidth / parent.geometry.stepX) + 1)
+                : Math.ceil(
+                      (right * child.geometry.stepX - child.geometry.gapX + paddingWidth) /
+                          parent.geometry.stepX,
+                  );
         const minHeight = bottom * child.geometry.stepY - child.geometry.gapY + top + paddingBottom;
         return {
-            minW: Math.max(1, Math.ceil((minWidth + parent.geometry.gapX) / parent.geometry.stepX)),
+            minW: Math.max(1, minW),
             minH: Math.max(
                 1,
                 Math.ceil((minHeight + parent.geometry.gapY) / parent.geometry.stepY),
@@ -1056,6 +1075,7 @@ class GridStackCanvas extends React.PureComponent {
                 return [
                     id,
                     host.key,
+                    host.container,
                     node?.x,
                     node?.y,
                     node?.w,
@@ -1373,8 +1393,9 @@ class GridStackCanvas extends React.PureComponent {
             try {
                 this.finishGesture(event, el);
             } finally {
-                for (const {engine} of this.grids.values()) {
+                for (const {engine, grid} of this.grids.values()) {
                     engine.dropSize = undefined;
+                    grid.clearTransformProbes();
                 }
                 this.active = undefined;
                 this.forceUpdate();

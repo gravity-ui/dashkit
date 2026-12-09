@@ -30,13 +30,17 @@ const initial: Config = {
     ],
     layout: [{i: 'title', x: 0, y: 0, w: 12, h: 2}],
 };
-function FlatExample({initialConfig = initial}: {initialConfig?: Config}) {
+function NestedExample({initialConfig}: {initialConfig: Config}) {
     const [config, setConfig] = React.useState(initialConfig);
     return (
         <DashKitGridStack config={config} editMode onChange={({config: next}) => setConfig(next)} />
     );
 }
-export default {title: 'GridStack', component: DashKitGridStack} satisfies Meta;
+export default {
+    id: 'gridstack',
+    title: 'Components/GridStack',
+    component: DashKitGridStack,
+} satisfies Meta;
 export const Default: StoryFn<DashKitProps> = (args) => <DashKitGridStack {...args} />;
 Default.args = DEFAULT_DASHKIT_ARGS;
 export const Showcase: StoryFn = () => <DashKitShowcase Renderer={DashKitGridStack} />;
@@ -44,10 +48,8 @@ export const Customization: StoryFn = () => <CssApiShowcase Renderer={DashKitGri
 export const DragNDrop: StoryFn = () => <DashKitDnDShowcase Renderer={DashKitGridStack} />;
 export const Groups: StoryFn = () => <DashKitGroupsShowcase Renderer={DashKitGridStack} />;
 
-export const Flat: StoryFn = () => <FlatExample />;
-
 export const NestedContainers: StoryFn = () => (
-    <FlatExample
+    <NestedExample
         initialConfig={{
             ...initial,
             items: [

@@ -413,7 +413,7 @@ export function reflowLayout({
     layout: ConfigLayout[];
     reflowLayoutOptions: ReflowLayoutOptions;
 }) {
-    const byGroup: Record<string, ConfigLayout[]> = {};
+    const byGroup: Record<string, ConfigLayout[]> = Object.create(null);
     const reducer = (
         memo: Record<string, number>,
         item: ConfigLayout,
@@ -422,7 +422,7 @@ export function reflowLayout({
         isNewItem?: boolean,
     ) => {
         memo[item.i] = i;
-        const parent = resolveLayoutGroup(item);
+        const parent = item.containerId || resolveLayoutGroup(item);
 
         if (byGroup[parent]) {
             if (isNewItem) {
@@ -437,7 +437,7 @@ export function reflowLayout({
         return memo;
     };
 
-    const orderById = layout.reduce<Record<string, number>>(reducer, {});
+    const orderById = layout.reduce<Record<string, number>>(reducer, Object.create(null));
 
     if (newLayoutItem) {
         reducer(orderById, newLayoutItem, layout.length, layout, true);
@@ -459,14 +459,21 @@ export function reflowLayout({
                 return memo;
             }
 
+            const byId = new Map(layoutItems.map((row) => [row.i, row]));
             const compactedList = compact(
-                layoutItems,
+                layoutItems.map((item) => (item.subGrid ? {...item, static: true} : item)),
                 reflowOptions.compactType,
                 reflowOptions.cols,
             ).map((item) => {
                 // SAFETY: compact retains all required geometry fields and CONFIG_LAYOUT_FIELDS includes them.
                 const cleanCopy = pick(item, CONFIG_LAYOUT_FIELDS) as ConfigLayout;
-
+                const original = byId.get(item.i);
+                if (original?.subGrid) {
+                    cleanCopy.subGrid = original.subGrid;
+                }
+                if (original?.containerId) {
+                    return {...cleanCopy, containerId: original.containerId};
+                }
                 if (groupId === DEFAULT_GROUP) {
                     return cleanCopy;
                 }

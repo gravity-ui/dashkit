@@ -231,33 +231,37 @@ test('finite nowrap insertion budgets sibling widgets and containers and rejects
     expect(groupRows(next.layout)).toEqual(groupRows(available.layout));
 });
 
-// Critical: yes. Legacy helpers must reject nested input before dropping its membership.
-test('legacy static entry points reject incoming nested membership while new reflow and flat legacy remain valid', () => {
-    const newLayoutItem = {i: 'incoming', x: 0, y: 0, w: 1, h: 1, containerId: 'box'};
-    expect(() => DashKit.reflowLayout({layout: [], newLayoutItem})).toThrow(
-        'requires @gravity-ui/dashkit/gridstack',
-    );
-    const flat = withGroupRows({...config});
-    expect(() =>
-        DashKit.setItem({config: flat, item: {type, data: {}, layout: newLayoutItem}}),
-    ).toThrow('requires @gravity-ui/dashkit/gridstack');
-    expect(() =>
-        DashKit.setItem({
-            config: flat,
-            item: {type, data: {}},
-            options: {updateLayout: [newLayoutItem]},
-        }),
-    ).toThrow('requires @gravity-ui/dashkit/gridstack');
-    expect(
-        DashKit.reflowLayout({layout: [], newLayoutItem: {i: 'incoming', x: 0, y: 0, w: 1, h: 1}}),
-    ).toEqual([{i: 'incoming', x: 0, y: 0, w: 1, h: 1}]);
-    expect(DashKitGridStack.reflowLayout({layout: [box], newLayoutItem})).toEqual([
-        box,
-        newLayoutItem,
-    ]);
-});
+// Critical: yes. Both static interfaces must reject references to missing containers.
+test.each([DashKit, DashKitGridStack])(
+    '%p rejects missing containers without changing a flat document',
+    (Engine) => {
+        const incoming = {i: 'incoming', x: 0, y: 0, w: 1, h: 1, containerId: 'box'};
+        const flat = {
+            ...config,
+            items: [{id: 'incoming', type, data: {}, namespace: 'default'}],
+            layout: [{i: 'incoming', x: 0, y: 0, w: 1, h: 1}],
+        };
+        expect(() => Engine.reflowLayout({layout: [], newLayoutItem: incoming})).toThrow(
+            'unknown container "box"',
+        );
+        expect(() =>
+            Engine.setItem({config: flat, item: {type, data: {}, layout: incoming}}),
+        ).toThrow('missing container descriptor for "box"');
+        expect(() =>
+            Engine.setItem({
+                config: flat,
+                item: {type, data: {}},
+                options: {updateLayout: [incoming]},
+            }),
+        ).toThrow('unknown container "box"');
+        expect(Engine.reflowLayout({layout: [box], newLayoutItem: incoming})).toEqual([
+            box,
+            incoming,
+        ]);
+    },
+);
 
-// Plugin defaults must never become membership; explicit nested additions still require GridStack.
+// Plugin defaults must never become membership; explicit membership must refer to a saved group.
 test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', (y) => {
     const nestedType = `${type}-legacy-default-${y}`;
     DashKit.reloadPlugins({
@@ -275,7 +279,7 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
             config: flat,
             item: {...item, layout: {x: 0, y, w: 1, h: 1, containerId: 'box'}},
         }),
-    ).toThrow('requires @gravity-ui/dashkit/gridstack');
+    ).toThrow('missing container descriptor for "box"');
     expect(JSON.stringify({flat, item})).toBe(before);
 
     const override = {
@@ -442,25 +446,27 @@ test('fractional geometry fits a container with less than one row of physical ca
     expect(JSON.stringify(document)).toBe(before);
 });
 
-// Critical: yes. Legacy entry points must fail before silently flattening a saved document.
+// Critical: yes. RGL must preserve the same saved document when opening or editing a group.
 test.each([
     config,
-    withGroupRows({...config, layout: [{i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'}]}, [
-        box,
-    ]),
-])('legacy render and static entry points reject nested documents: %j', (nested) => {
+    withGroupRows(
+        {
+            ...config,
+            items: [{id: 'a', type, data: {}, namespace: 'default'}],
+            layout: [{i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'}],
+        },
+        [box],
+    ),
+])('RGL accepts nested documents without flattening them: %j', (nested) => {
     const before = JSON.stringify(nested);
     expect(() =>
         new DashKit({...DashKit.defaultProps, config: nested, editMode: true}).render(),
-    ).toThrow('requires @gravity-ui/dashkit/gridstack');
-    expect(() => DashKit.setItem({config: nested, item: {type, data: {}}})).toThrow(
-        'requires @gravity-ui/dashkit/gridstack',
-    );
-    expect(() => DashKit.removeItem({config: nested, id: 'a', itemsStateAndParams: {}})).toThrow(
-        'requires @gravity-ui/dashkit/gridstack',
-    );
-    expect(() => DashKit.reflowLayout({...nested})).toThrow(
-        'requires @gravity-ui/dashkit/gridstack',
-    );
+    ).not.toThrow();
+    const result = DashKit.setItem({config: nested, item: {type, data: {}}});
+    expect(result.layout.slice(0, nested.layout.length)).toEqual(nested.layout);
+    expect(() =>
+        DashKit.removeItem({config: nested, id: 'missing', itemsStateAndParams: {}}),
+    ).toThrow('unknown item');
+    expect(DashKit.reflowLayout({...nested})).toEqual(nested.layout);
     expect(JSON.stringify(nested)).toBe(before);
 });
