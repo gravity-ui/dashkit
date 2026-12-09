@@ -13,6 +13,7 @@ export type EngineMode = {
 
 type EngineNodeState = GridStackNode & {
     _dirty?: boolean;
+    _moving?: boolean;
     _orig?: {x: number; y: number; w: number; h: number};
     _id?: number;
     _willFitPos?: GridStackMoveOpts;
@@ -27,6 +28,7 @@ type EngineNode = EngineNodeState & {
 
 type Internals = {
     _packNodes(): GridStackEngine;
+    _useEntireRowArea(node: EngineNode, next: EngineNode): boolean;
     _fixCollisions(
         node: GridStackNode,
         next?: GridStackNode,
@@ -94,6 +96,17 @@ export class DashKitEngine extends EngineBase {
 
     collideAll(...args: Parameters<GridStackEngine['collideAll']>) {
         return this.restoring || this.mode.allowOverlap ? [] : super.collideAll(...args);
+    }
+
+    _useEntireRowArea(node: EngineNode, next: EngineNode) {
+        return (
+            super._useEntireRowArea(node, next) ||
+            // Moving above a full row should push its neighbors down with it.
+            (this.mode.compactType === 'vertical' &&
+                node._moving === true &&
+                next.y < node.y &&
+                this.collideAll(node, next).some(({locked, w}) => !locked && w === this.column))
+        );
     }
 
     _packNodes() {
