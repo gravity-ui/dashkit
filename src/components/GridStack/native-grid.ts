@@ -257,6 +257,8 @@ export class DashKitNativeGrid extends NativeBase {
             drag.dragOffset.offsetX += this.opts.rtl ? -dx : dx;
             drag.dragOffset.offsetTop += pointer.clientY - drag.mouseDownEvent.clientY;
             drag._dragFollow(pointer);
+            // Start has already measured this pointer's transform.
+            this.motionEvent = pointer;
             this._dragOrResize(
                 el,
                 Utils.initEvent(pointer, {type: 'drag'}),

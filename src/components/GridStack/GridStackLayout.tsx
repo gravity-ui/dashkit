@@ -699,6 +699,10 @@ class GridStackCanvas extends React.PureComponent {
         return host;
     }
     private validateGeometry(config: Config, measured = false) {
+        const {rows, containers} = resolveLayout(config.layout);
+        if (!containers.length) {
+            return true;
+        }
         const rootGrids = new Map<string, {width: number; gridProperties: GridProperties}>();
         for (const [key, wrapper] of this.roots) {
             const gridProperties = this.getProperties(key);
@@ -711,8 +715,6 @@ class GridStackCanvas extends React.PureComponent {
                 rootGrids.set(key.slice(5), {width, gridProperties});
             }
         }
-        const {rows, containers} = resolveLayout(config.layout);
-
         for (const [id, root] of rootGrids) {
             if (!containers.some((entry) => (entry.parent || DEFAULT_GROUP) === id)) {
                 continue;
