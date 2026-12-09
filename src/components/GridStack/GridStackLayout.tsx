@@ -684,8 +684,6 @@ class GridStackCanvas extends React.PureComponent {
             y,
             w,
             h,
-            // Match static reflow: preserve host coordinates while compacting sibling widgets.
-            ...(container && {locked: true}),
             minW: inheritedConstraints.minW,
             // Autoheight constraints are already expressed in the containing grid units.
             minH: this.autoHeightItems.has(id) ? entry.minH : inheritedConstraints.minH,
@@ -862,6 +860,11 @@ class GridStackCanvas extends React.PureComponent {
                         child.engine.restoring = true;
                     }
                     const child = requireValue(this.grids.get(key), 'grid record');
+                    // Reflow uses the new row budget even before the next DOM measurement.
+                    child.engine.maxRow = requireValue(
+                        this.getProperties(key).maxRows,
+                        'containing grid row capacity',
+                    );
                     child.grid.parentGridNode = host.el.gridstackNode;
                     requireValue(host.el.gridstackNode, 'host native node').subGrid = child.grid;
                     host.content.style.padding = container.padding
@@ -918,11 +921,26 @@ class GridStackCanvas extends React.PureComponent {
             this.grids.forEach((record, key) => {
                 const {engine, containerId} = record;
                 engine.restoring = false;
-                // Previous IDs keep the reset's final reflow before adjustment ends.
-                const fits = reflowAutoheight(
-                    engine,
-                    new Set([...autoheightWidgets, ...this.autoheightWidgets]),
-                );
+                // Saved groups stay in place during restore. Gestures can displace them.
+                const savedGroups = engine.nodes.filter(({subGrid, locked}) => subGrid && !locked);
+                for (const node of savedGroups) {
+                    node.locked = true;
+                }
+                let fits: boolean;
+                try {
+                    // Previous IDs keep the reset's final reflow before adjustment ends.
+                    fits = reflowAutoheight(
+                        engine,
+                        new Set([...autoheightWidgets, ...this.autoheightWidgets]),
+                    );
+                    if (!restoredRoots?.has(key)) {
+                        engine._packNodes();
+                    }
+                } finally {
+                    for (const node of savedGroups) {
+                        delete node.locked;
+                    }
+                }
                 // A controlled parent shrink can invalidate an accepted visual adjustment.
                 if (containerId && !fits) {
                     autoheightWidgets.forEach((widgetId) => {
@@ -930,9 +948,6 @@ class GridStackCanvas extends React.PureComponent {
                             this.adjustWidgetLayout({widgetId, needSetDefault: true});
                         }
                     });
-                }
-                if (!restoredRoots?.has(key)) {
-                    engine._packNodes();
                 }
             });
             this.autoheightWidgets = autoheightWidgets;
