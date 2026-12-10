@@ -1,5 +1,6 @@
 import React from 'react';
 
+import groupBy from 'lodash/groupBy';
 import isEqual from 'lodash/isEqual';
 import isFunction from 'lodash/isFunction';
 import {createPortal} from 'react-dom';
@@ -568,6 +569,35 @@ class GridStackCanvas extends React.PureComponent {
             record.parent = getGroupId(key) === DEFAULT_GROUP ? undefined : getGroupId(key);
         }
         this.grids.set(key, record);
+        grid.restoreDragOrigin = (node, x, y, cellWidth, cellHeight) => {
+            const active = this.active;
+            if (
+                !active ||
+                active.cancelled ||
+                active.resize ||
+                active.id !== node.id ||
+                active.sourceKey !== key ||
+                node.grid !== grid ||
+                x !== Math.round(active.oldItem.x) ||
+                y !== Math.round(active.oldItem.y)
+            ) {
+                return false;
+            }
+
+            // Leaving a preview can displace widgets in another grid before the source is reached.
+            const initialByGrid = groupBy(active.initialLayout, getGridKey);
+            let restored = false;
+            this.grids.forEach(({engine: currentEngine}, gridKey) => {
+                const initial = initialByGrid[gridKey];
+                if (initial && currentEngine.restoreDragPositions(initial)) {
+                    restored = true;
+                }
+            });
+            if (restored) {
+                engine.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
+            }
+            return restored;
+        };
         grid.on('dragstart resizestart', (event: Event, el: GridItemHTMLElement) =>
             this.start(event, el),
         );
