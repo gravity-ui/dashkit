@@ -71,6 +71,7 @@ interface Gesture {
     sourceKey: string;
     width: number;
     height: number;
+    initialLayout: ConfigLayout[];
     cancelled?: boolean;
 }
 
@@ -1387,6 +1388,7 @@ class GridStackCanvas extends React.PureComponent {
             sourceKey: host.key,
             width: visible.width,
             height: visible.height,
+            initialLayout: this.readDocument(),
         };
         if (!this.active.resize) {
             const initialByGrid = groupBy(this.active.initialLayout, getGridKey);
@@ -1543,11 +1545,12 @@ class GridStackCanvas extends React.PureComponent {
             );
             return;
         }
+        const changed = !isEqual(active.initialLayout, layout);
         const affected = new Set([active.sourceKey]);
         if (host) {
             affected.add(host.key);
         }
-        if (!this.context.temporaryLayout) {
+        if (changed && !this.context.temporaryLayout) {
             // The native engine already applied the gesture; replay only if the grid changed.
             this.nativeLayout = {rows: layout, affected};
             const node = host?.el.gridstackNode;
@@ -1555,12 +1558,17 @@ class GridStackCanvas extends React.PureComponent {
                 node.grid._writePosAttr(host.el, node);
             }
         }
-        this.context.layoutChange(layout);
+        if (changed) {
+            this.context.layoutChange(layout);
+        }
         this.callback(
             active.resize ? this.context.onResizeStop : this.context.onDragStop,
             event,
             el,
         );
+        if (!changed) {
+            return;
+        }
         affected.forEach((key) => {
             this.grids
                 .get(key)
