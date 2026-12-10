@@ -158,6 +158,10 @@ export class DashKitEngine extends EngineBase {
         if (this.restoring || this.batchMode || this.mode.allowOverlap) {
             return false;
         }
+        // In a single row, packing reorders the dragged widget by its requested x.
+        if (this.mode.compactType === 'horizontal-nowrap' && node._moving && options.rect) {
+            return false;
+        }
         // A downward drag across the same row inserts below the neighbour instead of swapping.
         if (
             this.mode.compactType === 'vertical' &&
@@ -325,9 +329,15 @@ export class DashKitEngine extends EngineBase {
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
         if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
-            // A rejected hover must not commit displacements from an earlier preview.
             if (!this.mode.preventCollision && node.id && start.has(node.id)) {
-                this.restoreDragPositions();
+                // Keep the last accepted position only if restoring the neighbours leaves it valid.
+                const fits = this.nodes.every(
+                    (other) =>
+                        other === node ||
+                        !Utils.isIntercepted(node, (other.id && start.get(other.id)) || other),
+                );
+                this.dragTarget = undefined;
+                this.applyDragPositions(start, fits ? node : undefined);
             }
             return false;
         }
@@ -379,9 +389,15 @@ export class DashKitEngine extends EngineBase {
         return fits;
     }
 
-    private applyDragPositions(positions: ReadonlyMap<string | undefined, GridStackPosition>) {
+    private applyDragPositions(
+        positions: ReadonlyMap<string | undefined, GridStackPosition>,
+        retained?: GridStackNode,
+    ) {
         const changed = [];
         for (const node of this.nodes) {
+            if (node === retained) {
+                continue;
+            }
             const position = node.id && positions.get(node.id);
             if (position && !Utils.samePos(node, position)) {
                 Utils.copyPos(node, position);
