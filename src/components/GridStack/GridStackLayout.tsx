@@ -1477,6 +1477,7 @@ class GridStackCanvas extends React.PureComponent {
                 for (const {engine, grid} of this.grids.values()) {
                     engine.dropSize = undefined;
                     engine.setDragStart();
+                    grid.clearDragRows();
                     grid.clearTransformProbes();
                 }
                 this.active = undefined;

@@ -290,7 +290,7 @@ test.each([true, false])(
 
         // A rejected hover at y=1 overlaps less than the required collision threshold.
         expect(drag(0, 0)).toBe(true);
-        expect(drag(0, 1)).toBe(true);
+        expect(drag(0, 1)).toBe(false);
         expect(nodes(engine)).toEqual(layout.map(({i, ...position}) => ({id: i, ...position})));
     },
 );

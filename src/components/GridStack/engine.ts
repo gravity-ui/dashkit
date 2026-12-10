@@ -149,11 +149,35 @@ export class DashKitEngine extends EngineBase {
     _fixCollisions(
         node: EngineNode,
         next = node,
-        collide?: GridStackNode,
+        collide?: EngineNode,
         options: GridStackMoveOpts = {},
     ) {
         if (this.restoring || this.batchMode || this.mode.allowOverlap) {
             return false;
+        }
+        // A downward drag across the same row inserts below the neighbour instead of swapping.
+        if (
+            this.mode.compactType === 'vertical' &&
+            node._moving &&
+            options.rect &&
+            !options.nested &&
+            collide &&
+            !collide.locked &&
+            next.y > node.y &&
+            (node.x + node.w <= collide.x || collide.x + collide.w <= node.x) &&
+            node.y < collide.y + collide.h &&
+            collide.y < node.y + node.h &&
+            next.y + next.h / 2 > collide.y + collide.h / 2 &&
+            this.moveNode(node, {
+                x: next.x,
+                y: collide.y + collide.h,
+                w: next.w,
+                h: next.h,
+                nested: true,
+                pack: false,
+            })
+        ) {
+            return true;
         }
         if (
             this.mode.compactType !== 'horizontal' &&
@@ -298,11 +322,11 @@ export class DashKitEngine extends EngineBase {
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
         if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
-            if (this.mode.preventCollision) {
-                return false;
-            }
             // A rejected hover must not commit displacements from an earlier preview.
-            return Boolean(node.id && start.has(node.id) && this.restoreDragPositions());
+            if (!this.mode.preventCollision && node.id && start.has(node.id)) {
+                this.restoreDragPositions();
+            }
+            return false;
         }
 
         this.dragTarget = {node, position: target};
