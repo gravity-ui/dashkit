@@ -567,7 +567,7 @@ class GridStackCanvas extends React.PureComponent {
             record.parent = getGroupId(key) === DEFAULT_GROUP ? undefined : getGroupId(key);
         }
         this.grids.set(key, record);
-        grid.restoreDragOrigin = (node, x, y, cellWidth, cellHeight) => {
+        grid.restoreDragOrigin = (node, x, y) => {
             const active = this.active;
             if (
                 !active ||
@@ -583,17 +583,12 @@ class GridStackCanvas extends React.PureComponent {
             }
 
             // Leaving a preview can displace widgets in another grid before the source is reached.
-            const initialByGrid = groupBy(active.initialLayout, getGridKey);
             let restored = false;
-            this.grids.forEach(({engine: currentEngine}, gridKey) => {
-                const initial = initialByGrid[gridKey];
-                if (initial && currentEngine.restoreDragPositions(initial)) {
+            this.grids.forEach(({engine: currentEngine}) => {
+                if (currentEngine.restoreDragPositions()) {
                     restored = true;
                 }
             });
-            if (restored) {
-                engine.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
-            }
             return restored;
         };
         grid.on('dragstart resizestart', (event: Event, el: GridItemHTMLElement) =>
@@ -1393,6 +1388,10 @@ class GridStackCanvas extends React.PureComponent {
             width: visible.width,
             height: visible.height,
         };
+        if (!this.active.resize) {
+            const initialByGrid = groupBy(this.active.initialLayout, getGridKey);
+            this.grids.forEach(({engine}, key) => engine.setDragStart(initialByGrid[key] ?? []));
+        }
         this.starting = true;
         try {
             if (this.context.focusable && !host.container) {
@@ -1477,6 +1476,7 @@ class GridStackCanvas extends React.PureComponent {
             } finally {
                 for (const {engine, grid} of this.grids.values()) {
                     engine.dropSize = undefined;
+                    engine.setDragStart();
                     grid.clearTransformProbes();
                 }
                 this.active = undefined;

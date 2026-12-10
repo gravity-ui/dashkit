@@ -4,7 +4,7 @@ import type {CompactType} from '../../typings';
 import {requireValue} from './invariants';
 import {packContainedGrid, packGrid} from './packing';
 import {GridStackEngine, Utils} from './runtime';
-import type {GridStackMoveOpts, GridStackNode} from './runtime';
+import type {GridStackMoveOpts, GridStackNode, GridStackPosition} from './runtime';
 
 export type EngineMode = {
     compactType?: CompactType;
@@ -34,6 +34,8 @@ type Internals = {
         options?: GridStackMoveOpts,
     ): boolean;
     _notify(): GridStackEngine;
+    onChange?: (nodes: GridStackNode[]) => void;
+    saveInitial(): GridStackEngine;
     cacheRects(
         w: number,
         h: number,
@@ -53,6 +55,9 @@ export class DashKitEngine extends EngineBase {
     mode: EngineMode = {};
     restoring = false;
     dropSize?: GridStackNode & {id: string; w: number; h: number};
+    private dragStart?: ReadonlyMap<string, GridStackPosition>;
+    private dragEntry?: {node: GridStackNode; position: GridStackPosition};
+    private dragTarget?: {node: GridStackNode; position: GridStackPosition};
 
     nodeBoundFix(nodeInput: GridStackNode, resizing?: boolean) {
         const node = nodeInput;
@@ -172,6 +177,10 @@ export class DashKitEngine extends EngineBase {
     }
 
     moveNodeCheck(node: EngineNode, optionsInput: GridStackMoveOpts) {
+        const preview = this.previewDrag(node, optionsInput);
+        if (preview !== undefined) {
+            return preview;
+        }
         const options = optionsInput;
         if (this.mode.compactType === 'horizontal-nowrap') {
             const maxW =
@@ -192,10 +201,10 @@ export class DashKitEngine extends EngineBase {
         if (node.w === next.w && node.h === next.h && node.x === next.x && node.y === next.y) {
             return false;
         }
-        const before = new Map<GridStackNode, EngineNode>(
-            this.nodes.map((entry) => [entry, {...entry}]),
-        );
         const {maxRow} = this;
+        const before =
+            maxRow &&
+            new Map<GridStackNode, EngineNode>(this.nodes.map((entry) => [entry, {...entry}]));
         let moved: boolean;
         this.maxRow = 0;
         try {
@@ -212,7 +221,7 @@ export class DashKitEngine extends EngineBase {
         }
         // Row bounds can leave new overlap without overflow; preserve existing saved intersections.
         if (
-            maxRow &&
+            before &&
             (this.getRow() > maxRow ||
                 this.nodes.some((entry) =>
                     this.collideAll(entry).some(
@@ -240,21 +249,65 @@ export class DashKitEngine extends EngineBase {
         return moved;
     }
 
-    restoreDragPositions(layout: ConfigLayout[]) {
-        const positions = new Map(layout.map((item) => [item.i, item]));
-        let restored = false;
-        for (const node of this.nodes) {
-            const position = node.id && positions.get(node.id);
-            if (position && !Utils.samePos(node, position)) {
-                Utils.copyPos(node, position);
-                node._dirty = true;
-                restored = true;
-            }
+    setDragStart(layout?: ConfigLayout[]) {
+        this.dragStart = layout && new Map(layout.map((item) => [item.i, item]));
+        this.dragEntry = undefined;
+        this.dragTarget = undefined;
+    }
+
+    previewDrag(node: GridStackNode, options: GridStackMoveOpts) {
+        const start = this.dragStart;
+        const {rect, cellWidth, cellHeight, resizing} = options;
+        if (!start || !rect || !cellWidth || !cellHeight || resizing) {
+            return undefined;
         }
-        if (restored) {
-            this._notify();
+
+        const target = {
+            x: options.x,
+            y: options.y,
+            w: options.w ?? node.w,
+            h: options.h ?? node.h,
+        };
+        if (this.dragTarget?.node === node && Utils.samePos(this.dragTarget.position, target)) {
+            return false;
         }
-        return restored;
+        if (this.dragEntry?.node !== node) {
+            this.dragEntry = {node, position: Utils.copyPos({}, node)};
+        }
+
+        const liveById = new Map(this.nodes.map((item) => [item.id, item]));
+        const ordered = [...start.keys()].flatMap((id) => liveById.get(id) ?? []);
+        ordered.push(...this.nodes.filter(({id}) => !id || !start.has(id)));
+        // Collision solving mutates its nodes. Only publish the accepted delta to the live grid.
+        const preview = new DashKitEngine({
+            column: this.column,
+            maxRow: this.maxRow,
+            float: this.float,
+            nodes: ordered.map((item) => {
+                const initial =
+                    (item.id && start.get(item.id)) ||
+                    (item === node ? this.dragEntry?.position : undefined) ||
+                    item;
+                const copy = {...item, el: undefined, grid: undefined, _skipDown: undefined};
+                Utils.copyPos(copy, initial);
+                return copy;
+            }),
+        });
+        preview.mode = this.mode;
+        preview.saveInitial();
+        preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
+        const candidate = preview.nodes.find(({id}) => id === node.id);
+        if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
+            return false;
+        }
+
+        this.dragTarget = {node, position: target};
+        return this.applyDragPositions(new Map(preview.nodes.map((item) => [item.id, item])));
+    }
+
+    restoreDragPositions() {
+        this.dragTarget = undefined;
+        return Boolean(this.dragStart && this.applyDragPositions(this.dragStart));
     }
 
     willItFit(nodeInput: GridStackNode & {w: number; h: number}) {
@@ -294,6 +347,22 @@ export class DashKitEngine extends EngineBase {
             (node as EngineNode)._willFitPos = Utils.copyPos({}, candidate);
         }
         return fits;
+    }
+
+    private applyDragPositions(positions: ReadonlyMap<string | undefined, GridStackPosition>) {
+        const changed = [];
+        for (const node of this.nodes) {
+            const position = node.id && positions.get(node.id);
+            if (position && !Utils.samePos(node, position)) {
+                Utils.copyPos(node, position);
+                node._dirty = true;
+                changed.push(node);
+            }
+        }
+        if (changed.length) {
+            this.onChange?.(changed);
+        }
+        return changed.length > 0;
     }
 
     private consumeDropSize(node: GridStackNode) {

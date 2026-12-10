@@ -49,6 +49,7 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
         });
     }
     const placed: Node[] = ordered.filter((node) => node.locked);
+    let bottom = placed.reduce((row, node) => Math.max(row, node.y + node.h), 0);
     const advance = (nodeInput: Node, target: number) => {
         const node = nodeInput;
         node[axis] += 1;
@@ -74,19 +75,20 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
             return;
         }
         const before = {x: node.x, y: node.y};
+        const obstacles =
+            compact && !horizontal
+                ? placed.filter((other) => node.x < other.x + other.w && other.x < node.x + node.w)
+                : placed;
         if (compact) {
             if (!horizontal) {
-                node.y = Math.min(
-                    node.y,
-                    placed.reduce((bottom, other) => Math.max(bottom, other.y + other.h), 0),
-                );
+                node.y = Math.min(node.y, bottom);
             }
-            while (node[axis] > 0 && !placed.some((other) => intersects(node, other))) {
+            while (node[axis] > 0 && !obstacles.some((other) => intersects(node, other))) {
                 node[axis] = Math.max(0, node[axis] - 1);
             }
         }
         let collision: Node | undefined;
-        while ((collision = placed.find((other) => intersects(node, other)))) {
+        while ((collision = obstacles.find((other) => intersects(node, other)))) {
             const target = collision[axis] + (horizontal ? collision.w : collision.h);
             if (compact) {
                 advance(node, target);
@@ -106,5 +108,6 @@ export function packGrid<Node extends GridPosition & {locked?: boolean}>(
             markDirty?.(node);
         }
         placed.push(node);
+        bottom = Math.max(bottom, node.y + node.h);
     });
 }
