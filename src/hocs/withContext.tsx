@@ -176,8 +176,8 @@ function useMemoStateContext(
     // which includes adjusted "h" values for items with auto-height enabled. To ensure that
     // values stored are not adjusted (as if auto-height was disabled), we correct them using
     // the originalLayouts stored without adjustments.
-    const onLayoutChange = React.useCallback(
-        (layout: ConfigLayout[]) => {
+    const onLayoutChange = React.useCallback<DashKitContextValue['layoutChange']>(
+        (layout, canSave) => {
             const currentInnerLayout = layout.map((item) => {
                 if (item.i in originalLayouts.current) {
                     const {
@@ -202,6 +202,10 @@ function useMemoStateContext(
                     return {...item};
                 }
             });
+
+            if (canSave && !canSave(currentInnerLayout)) {
+                return;
+            }
 
             const baselineConfig = {
                 ...props.config,

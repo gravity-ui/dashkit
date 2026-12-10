@@ -5,7 +5,8 @@
     // The gap-inclusive native grid must not increase an ancestor's intrinsic width.
     contain: inline-size;
 
-    .grid-stack {
+    .grid-stack,
+    &__zone > .grid-stack {
         transition: none;
     }
     &__zone {

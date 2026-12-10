@@ -78,17 +78,22 @@ for (const legacy of [false, true]) {
                 revealed,
             });
             const a = checked(revealed.widgets.find(({id}) => id === 'a')).rect;
-            const handle = await page
-                .locator(
-                    ':is([data-dashkit-id="a"], [data-qa="dashkit-grid-item"]:has([data-widget-id="a"])) :is(.ui-resizable-se, .react-resizable-handle-se)',
-                )
-                .boundingBox();
-            const hx = checked(handle).x + checked(handle).width / 2,
-                hy = checked(handle).y + checked(handle).height / 2;
-            await page.mouse.move(hx, hy);
+            const handle = page.locator(
+                ':is([data-dashkit-id="a"], [data-qa="dashkit-grid-item"]:has([data-widget-id="a"])) :is(.ui-resizable-se, .react-resizable-handle-se)',
+            );
+            const size = checked(await handle.boundingBox());
+            // The menu overlaps the centre of the handle on this short widget.
+            const position = {x: size.width - 2, y: size.height - 2};
+            await handle.hover({position});
+            const rect = checked(await handle.boundingBox());
+            const hx = rect.x + position.x;
+            const hy = rect.y + position.y;
             await page.mouse.down();
+            await frames();
             await page.mouse.move(hx + 5, hy);
+            await frames();
             await page.mouse.move(hx + 54, hy, {steps: 8});
+            await frames();
             await page.mouse.up();
             await frames();
             const afterRevealDrag = await snapshot();

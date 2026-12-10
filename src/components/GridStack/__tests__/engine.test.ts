@@ -237,3 +237,60 @@ test('finite fit bounds the incoming candidate before unbounded collision simula
     expect(candidate).toMatchObject({_willFitPos: {x: 2, y: 2, w: 3, h: 2}});
     expect(engine.nodes).toEqual([]);
 });
+
+// Critical: yes. A temporary collision must not be saved when the drag ends in a free cell.
+test.each([true, false])(
+    'drag preview with float %s is resolved from the starting layout',
+    (float) => {
+        const layout = [
+            {i: 'a', x: 0, y: 0, w: 2, h: 2},
+            {i: 'b', x: 0, y: 2, w: 2, h: 2},
+            {i: 'c', x: 0, y: 4, w: 2, h: 2},
+            {i: 'd', x: 2, y: 0, w: 2, h: 2},
+        ];
+        const onChange = jest.fn();
+        const engine = new DashKitEngine({column: 8, maxRow: 10, float, onChange});
+        engine.mode = {compactType: 'vertical'};
+        engine.batchUpdate();
+        layout.forEach(({i, ...position}) => engine.addNode({id: i, ...position}));
+        engine.batchUpdate(false);
+        engine.setDragStart(layout);
+
+        const dragged = requireValue(
+            engine.nodes.find(({id}) => id === 'b'),
+            'dragged widget',
+        );
+        engine.beginUpdate(dragged);
+        Object.assign(dragged, {_moving: true});
+        const drag = (x: number, y: number) =>
+            engine.moveNodeCheck(dragged, {
+                x,
+                y,
+                cellWidth: 40,
+                cellHeight: 40,
+                rect: {x: 40 * x, y: 40 * y, w: 80, h: 80},
+            });
+        expect(drag(0, 0)).toBe(true);
+        expect(engine.nodes.find(({id}) => id === 'a')?.y).toBe(2);
+        onChange.mockClear();
+
+        expect(drag(1, 2)).toBe(true);
+        expect(nodes(engine)).toEqual(
+            layout.map(({i, ...position}) => ({
+                id: i,
+                ...position,
+                x: i === 'b' ? 1 : position.x,
+            })),
+        );
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange.mock.calls[0][0].map(({id}: {id: string}) => id).sort()).toEqual([
+            'a',
+            'b',
+        ]);
+
+        // A rejected hover at y=1 overlaps less than the required collision threshold.
+        expect(drag(0, 0)).toBe(true);
+        expect(drag(0, 1)).toBe(false);
+        expect(nodes(engine)).toEqual(layout.map(({i, ...position}) => ({id: i, ...position})));
+    },
+);

@@ -43,6 +43,7 @@ export function getGridProperties(
             droppingItem: zone.droppingItem,
             autoSize: false,
             ...container.grid,
+            allowOverlap: container.grid.allowOverlap ?? false,
             width: undefined,
             style: undefined,
             verticalCompact: undefined,

@@ -1,3 +1,4 @@
+import {DashKitEngine} from './engine';
 import type {GridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {DDManager, GridStack, Utils} from './runtime';
@@ -58,6 +59,7 @@ const NativeBase = GridStack as unknown as new (
 export class DashKitNativeGrid extends NativeBase {
     properties?: () => GridProperties;
     onCancel?: () => void;
+    restoreDragOrigin?: (node: GridStackNode, x: number, y: number) => boolean;
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
@@ -154,6 +156,13 @@ export class DashKitNativeGrid extends NativeBase {
         return this.placeholder.parentElement === this.el;
     }
 
+    clearDragRows() {
+        if (this._extraDragRow) {
+            this._extraDragRow = 0;
+            this._updateContainerHeight();
+        }
+    }
+
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement) {
         // A newly accepted grid calls _leave again after owning DDManager.dropElement.
         const next = DDManager.dropElement;
@@ -161,6 +170,10 @@ export class DashKitNativeGrid extends NativeBase {
             return;
         }
         super._leave(el, helper);
+        if (this.engine instanceof DashKitEngine) {
+            this.engine.restoreDragPositions();
+        }
+        this.clearDragRows();
     }
 
     refreshMotionScale(el: GridItemHTMLElement, event: Event, resize: boolean) {
@@ -179,6 +192,7 @@ export class DashKitNativeGrid extends NativeBase {
                     Math.max(max, requireValue(node.y, 'node.y') + requireValue(node.h, 'node.h')),
                 0,
             );
+            const displayRows = bottom + (this._extraDragRow || 0);
             const paddingY = props.containerPadding[1];
             const fixed = props.autoSize === false || props.style?.height !== undefined;
             const wrapper = this.el.parentElement;
@@ -189,12 +203,12 @@ export class DashKitNativeGrid extends NativeBase {
                 String(this.getRow() + (this._extraDragRow || 0)),
             );
             if (wrapper && !fixed) {
-                wrapper.style.height = `${bottom ? Math.max(0, bottom * this.getCellHeight(true) - props.margin[1] + 2 * paddingY) : 0}px`;
+                wrapper.style.height = `${displayRows ? Math.max(0, displayRows * this.getCellHeight(true) - props.margin[1] + 2 * paddingY) : 0}px`;
             }
             this.el.style.minHeight = '';
             this.el.style.height = fixed
                 ? `${Math.max(0, fixedHeight - 2 * paddingY)}px`
-                : `${Math.max(0, bottom * this.getCellHeight(true) - props.margin[1])}px`;
+                : `${Math.max(0, displayRows * this.getCellHeight(true) - props.margin[1])}px`;
         }
         return this;
     }
@@ -339,6 +353,39 @@ export class DashKitNativeGrid extends NativeBase {
             this.el.appendChild(this.placeholder);
             node.el = this.placeholder;
             this.engine.addNode(node);
+        }
+        if (event.type === 'drag') {
+            // Match native cell rounding, including the request native skips when it equals the live position.
+            const x = Math.round(ui.position.left / width);
+            const y = Math.round(ui.position.top / height);
+            const returned = this.restoreDragOrigin?.(node, x, y);
+            const engine = this.engine;
+            const movedInPlace =
+                !returned &&
+                x === node.x &&
+                y === node.y &&
+                engine instanceof DashKitEngine &&
+                engine.previewDrag(node, {
+                    x,
+                    y,
+                    cellWidth: width,
+                    cellHeight: height,
+                    rect: {
+                        x: ui.position.left,
+                        y: ui.position.top,
+                        w: ui.size?.width ?? (node.w ?? 1) * width,
+                        h: ui.size?.height ?? (node.h ?? 1) * height,
+                    },
+                });
+            if (returned || movedInPlace) {
+                if (engine instanceof DashKitEngine) {
+                    engine.cacheRects(width, height, 0, 0, 0, 0);
+                }
+                this.clearDragRows();
+                this._writePosAttr(el, node);
+                this.triggerEvent(event, el);
+                return;
+            }
         }
         super._dragOrResize(el, event, ui, node, width, height);
     }

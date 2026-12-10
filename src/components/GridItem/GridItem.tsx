@@ -1,5 +1,7 @@
 import React from 'react';
 
+import isFunction from 'lodash/isFunction';
+
 import {FOCUSED_CLASS_NAME} from '../../constants';
 import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout} from '../../shared';
@@ -328,7 +330,7 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
         const {target} = event;
         return (
             'closest' in target &&
-            typeof target.closest === 'function' &&
+            isFunction(target.closest) &&
             target.closest('.react-grid-item') === event.currentTarget
         );
     }

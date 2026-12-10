@@ -109,18 +109,6 @@ class OverlayControls extends React.Component<OverlayControlsProps> {
     };
     context!: React.ContextType<OverlayControlsCtx>;
 
-    state = {
-        dropdownMenuItems: Array<DropdownMenuItem>(),
-    };
-
-    componentDidMount() {
-        this.updateDropdownMenuItems();
-    }
-
-    componentDidUpdate() {
-        this.updateDropdownMenuItems();
-    }
-
     render() {
         const {position} = this.props;
         const items = this.getItems();
@@ -132,36 +120,6 @@ class OverlayControls extends React.Component<OverlayControlsProps> {
 
         return <div className={b({position}, [DRAGGABLE_CANCEL_CLASS_NAME])}>{controls}</div>;
     }
-
-    private shallowEqualDropdownMenu(menuA: DropdownMenuItem[], menuB: DropdownMenuItem[]) {
-        return (
-            menuA.length === menuB.length &&
-            menuA.every((itemA, index) => {
-                const itemB = menuB[index];
-
-                if (!itemB) {
-                    return false;
-                }
-
-                return Object.entries(itemA).every(
-                    ([key, value]) =>
-                        /**
-                         * field 'action' is new every time
-                         * @see {@link https://github.com/gravity-ui/dashkit/pull/267/commits/c6378b67c5fea07902a49ccce8118760a4ad2df0#diff-aa6a22e5a09a09ccc3f8f937d4ef6aaff97afc57da1b370f0120f0e225f7b061L297}
-                         */
-                        // SAFETY: Both menu entries are produced from the same DropdownMenuItem fields.
-                        key === 'action' || itemB[key as keyof DropdownMenuItem] === value,
-                );
-            })
-        );
-    }
-
-    private updateDropdownMenuItems = () => {
-        const items = this.getDropdownMenuItems();
-        if (!this.shallowEqualDropdownMenu(items, this.state.dropdownMenuItems)) {
-            this.setState({dropdownMenuItems: items});
-        }
-    };
 
     private getItems = () => {
         const {overlayControls} = this.context;
@@ -344,10 +302,6 @@ class OverlayControls extends React.Component<OverlayControlsProps> {
                       // @ts-expect-error
                       text: item.title || i18n(item.id),
                       iconStart: item.icon,
-                      /**
-                       * if the logic of creating the 'action' field is changed, it is necessary to update the logic of the method shallowEqualDropdownMenu
-                       * @see {@link https://github.com/gravity-ui/dashkit/pull/267/commits/c6378b67c5fea07902a49ccce8118760a4ad2df0#diff-aa6a22e5a09a09ccc3f8f937d4ef6aaff97afc57da1b370f0120f0e225f7b061R143}
-                       */
                       action: itemAction,
                       className: item.className,
                       qa: item.qa,
@@ -356,6 +310,12 @@ class OverlayControls extends React.Component<OverlayControlsProps> {
                   return memo;
               }, []);
     }
+
+    private onMenuOpenToggle = (open: boolean) => {
+        if (open) {
+            this.forceUpdate();
+        }
+    };
 
     private renderDropdownMenu(isOnlyOneItem: boolean) {
         const {view, size} = this.props;
@@ -382,7 +342,7 @@ class OverlayControls extends React.Component<OverlayControlsProps> {
                         <Icon data={Ellipsis} size={OVERLAY_ICON_SIZE} />
                     </Button>
                 )}
-                onOpenToggle={this.updateDropdownMenuItems}
+                onOpenToggle={this.onMenuOpenToggle}
                 popupProps={{
                     className: DRAGGABLE_CANCEL_CLASS_NAME,
                 }}

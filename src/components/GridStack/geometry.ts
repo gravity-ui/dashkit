@@ -1,9 +1,11 @@
 import type {Config, ConfigLayout} from '../../shared';
 import type {ReactGridLayoutProps} from '../../typings';
 
-import {getGridKey, validateConfig, validateGrid} from './document';
+import {getGridKey, getGroupId, validateConfig, validateGrid} from './document';
 import type {ResolvedContainer} from './document';
 import {requireValue} from './invariants';
+import {packContainedGrid, packGrid} from './packing';
+import type {GridPosition} from './packing';
 
 export function getGridGeometry(width: number, props: ReactGridLayoutProps) {
     const [gapX, gapY] = props.margin || [10, 10];
@@ -47,12 +49,71 @@ export type GridStackRootGrids = Record<
     {width: number; gridProperties: ReactGridLayoutProps}
 >;
 
+function getPackedPositions(
+    layout: ConfigLayout[],
+    containers: ResolvedContainer[],
+    rootGrids: GridStackRootGrids,
+) {
+    type Row = GridPosition & {id: string; locked?: boolean};
+    const locations = new Map<string, Row>();
+    const byGrid = new Map<string, Row[]>();
+    const insert = (key: string, row: Row) => {
+        let rows = byGrid.get(key);
+        if (!rows) {
+            rows = [];
+            byGrid.set(key, rows);
+        }
+        rows.push(row);
+        locations.set(row.id, row);
+    };
+    for (const entry of layout) {
+        const {i, x, y, w, h, subGrid} = entry;
+        insert(getGridKey(entry), {id: i, x, y, w, h, locked: Boolean(subGrid)});
+    }
+    const gridSettings = new Map(
+        containers.map((container) => [`container:${container.id}`, container]),
+    );
+    for (const [key, rows] of byGrid) {
+        const container = gridSettings.get(key);
+        const properties: ReactGridLayoutProps | undefined =
+            container?.grid ?? rootGrids[getGroupId(key)]?.gridProperties;
+        if (!properties || properties.allowOverlap) {
+            continue;
+        }
+        const compactType =
+            properties.compactType === undefined ? 'vertical' : properties.compactType;
+        if (container) {
+            const parentKey = getGridKey(container);
+            const parent = gridSettings.get(parentKey);
+            const parentProperties = parent
+                ? {...parent.grid, margin: parent.gap}
+                : rootGrids[getGroupId(parentKey)]?.gridProperties;
+            if (parentProperties) {
+                const maxRows = getContainerMaxRows(container, parentProperties);
+                packContainedGrid(rows, container.grid.cols, maxRows, compactType);
+            }
+        } else if (properties.verticalCompact !== false && compactType !== null) {
+            packGrid(rows, properties.cols ?? 12, compactType);
+        }
+    }
+    return locations;
+}
+
 // Project saved local geometry for snapshots without mutating the document or mounting a grid.
 export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRootGrids) {
-    const {containers, widgets} = validateConfig(
+    return projectLayoutRects(config, rootGrids, true);
+}
+
+export function validateGridStackGeometry(config: Config, rootGrids: GridStackRootGrids) {
+    projectLayoutRects(config, rootGrids, false);
+}
+
+function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack: boolean) {
+    const {rows, containers, widgets} = validateConfig(
         config,
         Object.keys(rootGrids).map((id) => ({id})),
     );
+    const packed = pack ? getPackedPositions(rows, containers, rootGrids) : undefined;
     const result: Record<string, GridStackLayoutRect> = Object.create(null);
     const grids = new Map<
         string,
@@ -150,7 +211,9 @@ export function getGridStackLayoutRects(config: Config, rootGrids: GridStackRoot
         if (!grid) {
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);
         }
-        const rect = visibleGeometry(entry, grid.geometry);
+        checkExtent(entry.i, visibleGeometry(entry, grid.geometry), grid);
+        const position = packed?.get(entry.i) ?? entry;
+        const rect = visibleGeometry(position, grid.geometry);
         checkExtent(entry.i, rect, grid);
         result[entry.i] = {
             x: grid.x + rect.left,
