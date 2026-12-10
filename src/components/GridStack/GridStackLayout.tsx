@@ -36,7 +36,7 @@ import {
     validateGridStackGeometry,
     visibleGeometry,
 } from './geometry';
-import {getLayoutPolicy, getGridProperties} from './grid-properties';
+import {getGridProperties, getLayoutPolicy} from './grid-properties';
 import type {GridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {DashKitNativeGrid} from './native-grid';

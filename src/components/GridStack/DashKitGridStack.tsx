@@ -20,7 +20,7 @@ import {
     validateLayout,
 } from './document';
 import {DashKitEngine} from './engine';
-import {getLayoutPolicy, getGridProperties, validateNestedLayout} from './grid-properties';
+import {getGridProperties, getLayoutPolicy, validateNestedLayout} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
 
