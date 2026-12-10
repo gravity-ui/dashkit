@@ -1,3 +1,4 @@
+import {DashKitEngine} from './engine';
 import type {GridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {DDManager, GridStack, Utils} from './runtime';
@@ -58,13 +59,7 @@ const NativeBase = GridStack as unknown as new (
 export class DashKitNativeGrid extends NativeBase {
     properties?: () => GridProperties;
     onCancel?: () => void;
-    restoreDragOrigin?: (
-        node: GridStackNode,
-        x: number,
-        y: number,
-        cellWidth: number,
-        cellHeight: number,
-    ) => boolean;
+    restoreDragOrigin?: (node: GridStackNode, x: number, y: number) => boolean;
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
@@ -168,6 +163,9 @@ export class DashKitNativeGrid extends NativeBase {
             return;
         }
         super._leave(el, helper);
+        if (this.engine instanceof DashKitEngine) {
+            this.engine.restoreDragPositions();
+        }
     }
 
     refreshMotionScale(el: GridItemHTMLElement, event: Event, resize: boolean) {
@@ -347,24 +345,41 @@ export class DashKitNativeGrid extends NativeBase {
             node.el = this.placeholder;
             this.engine.addNode(node);
         }
-        if (
-            event.type === 'drag' &&
-            // Match native cell rounding before collision handling can move the origin again.
-            this.restoreDragOrigin?.(
-                node,
-                Math.round(ui.position.left / width),
-                Math.round(ui.position.top / height),
-                width,
-                height,
-            )
-        ) {
-            if (this._extraDragRow) {
-                this._extraDragRow = 0;
-                this._updateContainerHeight();
+        if (event.type === 'drag') {
+            // Match native cell rounding, including the request native skips when it equals the live position.
+            const x = Math.round(ui.position.left / width);
+            const y = Math.round(ui.position.top / height);
+            const returned = this.restoreDragOrigin?.(node, x, y);
+            const engine = this.engine;
+            const movedInPlace =
+                !returned &&
+                x === node.x &&
+                y === node.y &&
+                engine instanceof DashKitEngine &&
+                engine.previewDrag(node, {
+                    x,
+                    y,
+                    cellWidth: width,
+                    cellHeight: height,
+                    rect: {
+                        x: ui.position.left,
+                        y: ui.position.top,
+                        w: ui.size?.width ?? (node.w ?? 1) * width,
+                        h: ui.size?.height ?? (node.h ?? 1) * height,
+                    },
+                });
+            if (returned || movedInPlace) {
+                if (engine instanceof DashKitEngine) {
+                    engine.cacheRects(width, height, 0, 0, 0, 0);
+                }
+                if (this._extraDragRow) {
+                    this._extraDragRow = 0;
+                    this._updateContainerHeight();
+                }
+                this._writePosAttr(el, node);
+                this.triggerEvent(event, el);
+                return;
             }
-            this._writePosAttr(el, node);
-            this.triggerEvent(event, el);
-            return;
         }
         super._dragOrResize(el, event, ui, node, width, height);
     }
