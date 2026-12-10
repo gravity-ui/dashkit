@@ -156,6 +156,13 @@ export class DashKitNativeGrid extends NativeBase {
         return this.placeholder.parentElement === this.el;
     }
 
+    clearDragRows() {
+        if (this._extraDragRow) {
+            this._extraDragRow = 0;
+            this._updateContainerHeight();
+        }
+    }
+
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement) {
         // A newly accepted grid calls _leave again after owning DDManager.dropElement.
         const next = DDManager.dropElement;
@@ -166,6 +173,7 @@ export class DashKitNativeGrid extends NativeBase {
         if (this.engine instanceof DashKitEngine) {
             this.engine.restoreDragPositions();
         }
+        this.clearDragRows();
     }
 
     refreshMotionScale(el: GridItemHTMLElement, event: Event, resize: boolean) {
@@ -184,6 +192,7 @@ export class DashKitNativeGrid extends NativeBase {
                     Math.max(max, requireValue(node.y, 'node.y') + requireValue(node.h, 'node.h')),
                 0,
             );
+            const displayRows = bottom + (this._extraDragRow || 0);
             const paddingY = props.containerPadding[1];
             const fixed = props.autoSize === false || props.style?.height !== undefined;
             const wrapper = this.el.parentElement;
@@ -194,12 +203,12 @@ export class DashKitNativeGrid extends NativeBase {
                 String(this.getRow() + (this._extraDragRow || 0)),
             );
             if (wrapper && !fixed) {
-                wrapper.style.height = `${bottom ? Math.max(0, bottom * this.getCellHeight(true) - props.margin[1] + 2 * paddingY) : 0}px`;
+                wrapper.style.height = `${displayRows ? Math.max(0, displayRows * this.getCellHeight(true) - props.margin[1] + 2 * paddingY) : 0}px`;
             }
             this.el.style.minHeight = '';
             this.el.style.height = fixed
                 ? `${Math.max(0, fixedHeight - 2 * paddingY)}px`
-                : `${Math.max(0, bottom * this.getCellHeight(true) - props.margin[1])}px`;
+                : `${Math.max(0, displayRows * this.getCellHeight(true) - props.margin[1])}px`;
         }
         return this;
     }
@@ -372,10 +381,7 @@ export class DashKitNativeGrid extends NativeBase {
                 if (engine instanceof DashKitEngine) {
                     engine.cacheRects(width, height, 0, 0, 0, 0);
                 }
-                if (this._extraDragRow) {
-                    this._extraDragRow = 0;
-                    this._updateContainerHeight();
-                }
+                this.clearDragRows();
                 this._writePosAttr(el, node);
                 this.triggerEvent(event, el);
                 return;
