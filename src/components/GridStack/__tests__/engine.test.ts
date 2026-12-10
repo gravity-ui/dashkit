@@ -265,7 +265,7 @@ test.each([true, false])(
         const drag = (x: number, y: number) =>
             engine.moveNodeCheck(dragged, {
                 x,
-                y,
+                y: Math.round(y),
                 cellWidth: 40,
                 cellHeight: 40,
                 rect: {x: 40 * x, y: 40 * y, w: 80, h: 80},
@@ -288,9 +288,9 @@ test.each([true, false])(
             'b',
         ]);
 
-        // A rejected hover at y=1 overlaps less than the required collision threshold.
+        // A 12.5% overlap stays below the upward swap threshold.
         expect(drag(0, 0)).toBe(true);
-        expect(drag(0, 1)).toBe(false);
+        expect(drag(0, 1.75)).toBe(false);
         expect(nodes(engine)).toEqual(layout.map(({i, ...position}) => ({id: i, ...position})));
     },
 );

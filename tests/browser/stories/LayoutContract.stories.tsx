@@ -116,27 +116,49 @@ const boundedGroups: DashKitGroup[] = [
         }),
     },
 ];
+const adjacentInitial: Config = {
+    ...initial,
+    layout: [
+        {i: 'a', x: 2, y: 0, w: 4, h: 8},
+        {i: 'b', x: 2, y: 8, w: 4, h: 8},
+    ],
+};
+const adjacentGroups: DashKitGroup[] = [
+    {
+        gridProperties: () => ({
+            width: 640,
+            cols: 12,
+            rowHeight: 20,
+            margin: [8, 8],
+            containerPadding: [0, 0],
+            compactType: 'vertical',
+        }),
+    },
+];
 const engines = {legacy: DashKit, gridstack: DashKitGridStack};
 function Contract({
     engine = 'legacy',
     bounded = false,
+    adjacent = false,
     customResize = false,
     delayedAck = false,
 }: {
     engine?: keyof typeof engines;
     bounded?: boolean;
+    adjacent?: boolean;
     customResize?: boolean;
     delayedAck?: boolean;
 }) {
     const Component = engines[engine];
-    const [config, setConfig] = React.useState(bounded ? boundedInitial : initial);
+    const initialConfig = adjacent ? adjacentInitial : bounded ? boundedInitial : initial;
+    const [config, setConfig] = React.useState(initialConfig);
     const [savedConfig, setSavedConfig] = React.useState(config);
     const [editing, setEditing] = React.useState(true);
     const [edited, setEdited] = React.useState<string | null>(null);
     const [events, setEvents] = React.useState(0);
     const [northWest, setNorthWest] = React.useState(false);
     const [handleLabel, setHandleLabel] = React.useState('old');
-    let activeGroups: DashKitGroup[] = bounded ? boundedGroups : groups;
+    let activeGroups = adjacent ? adjacentGroups : bounded ? boundedGroups : groups;
     if (customResize) {
         activeGroups = [
             {
@@ -167,9 +189,7 @@ function Contract({
     return (
         <div>
             <button onClick={() => setEditing((value) => !value)}>Toggle edit</button>
-            <button onClick={() => setConfig({...(bounded ? boundedInitial : initial)})}>
-                Restore
-            </button>
+            <button onClick={() => setConfig({...initialConfig})}>Restore</button>
             <button onClick={() => setNorthWest(true)}>Use northwest handles</button>
             <button onClick={() => setHandleLabel('new')}>Update handle renderer</button>
             {delayedAck && (
@@ -207,6 +227,9 @@ function Contract({
 export default {title: 'Tests/Layout Contract', component: Contract} as Meta;
 export const FlatContract: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 FlatContract.args = {engine: 'legacy'};
+
+export const AdjacentContract: StoryFn<typeof Contract> = (args) => <Contract {...args} adjacent />;
+AdjacentContract.args = {engine: 'legacy'};
 
 export const BoundedContract: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 BoundedContract.args = {engine: 'legacy', bounded: true};

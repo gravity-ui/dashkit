@@ -643,3 +643,53 @@ for (const engine of ['legacy', 'gridstack']) {
         });
     });
 }
+
+for (const engine of ['legacy', 'gridstack'] as const) {
+    test(`[${engine}] upward drag swaps adjacent widgets at 25% overlap`, async ({page}) => {
+        await page.goto(storyUrl('adjacent-contract', {engine}));
+        const upper = page.locator('[data-widget-id="a"]');
+        const lower = page.locator('[data-widget-id="b"]');
+        const box = async (widget: Locator) => {
+            const rect = checked(await widget.boundingBox());
+            return Object.fromEntries(
+                Object.entries(rect).map(([key, value]) => [key, Math.round(value)]),
+            );
+        };
+        const initialUpper = await box(upper);
+        const initialLower = await box(lower);
+        assert(initialUpper.y + initialUpper.height <= initialLower.y);
+        const x = initialLower.x + initialLower.width / 2;
+        const y = initialLower.y + initialLower.height / 2;
+        const overlap = initialUpper.height / 4;
+        const dragTop = initialUpper.y + initialUpper.height - overlap;
+        const hoverY = y + dragTop - initialLower.y;
+        const saved = page.locator('[data-qa="saved-config"]');
+        const initial = JSON.parse(checked(await saved.textContent())) as Config;
+        const preview = page.locator(
+            '.react-grid-placeholder:visible, .grid-stack-placeholder > .placeholder-content:visible',
+        );
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        try {
+            await page.mouse.move(x, y - 10);
+            await expect.poll(async () => (await box(lower)).y).toBe(initialLower.y - 10);
+            await page.mouse.move(x, hoverY);
+            await expect.poll(async () => (await box(lower)).y).toBe(dragTop);
+            await expect(preview).toBeVisible();
+            await expect.poll(() => box(preview)).toEqual(initialUpper);
+            await expect.poll(() => box(upper)).toEqual(initialLower);
+            await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
+        } finally {
+            await page.mouse.up();
+        }
+        await expect.poll(() => box(lower)).toEqual(initialUpper);
+        await expect.poll(() => box(upper)).toEqual(initialLower);
+        await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 1');
+        await expect
+            .poll(async () => (JSON.parse(checked(await saved.textContent())) as Config).layout)
+            .toEqual([
+                {...initial.layout[0], y: initial.layout[1].y},
+                {...initial.layout[1], y: initial.layout[0].y},
+            ]);
+    });
+}
