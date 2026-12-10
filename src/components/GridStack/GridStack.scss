@@ -30,8 +30,6 @@
     &__host > .ui-resizable-handle {
         background-image: none;
         transform: none;
-        // A handle must not cover overlapping widgets above its own host.
-        z-index: auto;
     }
 
     &__container {
