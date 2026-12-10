@@ -237,6 +237,9 @@ for (const engine of ['legacy', 'gridstack']) {
         await page.mouse.move(resizedBox.x + 30, resizedBox.y + 60);
         await page.mouse.down();
         await page.mouse.move(resizedBox.x + 65, resizedBox.y + 80, {steps: 1});
+        await expect
+            .poll(async () => checked(await resizedWidget.boundingBox()).x)
+            .toBe(resizedBox.x + 35);
         await page.mouse.up();
         await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 3');
         const afterResizeDrag = await saved();
