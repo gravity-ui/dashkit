@@ -158,8 +158,13 @@ export class DashKitEngine extends EngineBase {
         if (this.restoring || this.batchMode || this.mode.allowOverlap) {
             return false;
         }
-        // In a single row, packing reorders the dragged widget by its requested x.
-        if (this.mode.compactType === 'horizontal-nowrap' && node._moving && options.rect) {
+        // Let rightward drags pass the neighbour before packing the single row.
+        if (
+            this.mode.compactType === 'horizontal-nowrap' &&
+            node._moving &&
+            options.rect &&
+            next.x > node.x
+        ) {
             return false;
         }
         // A downward drag across the same row inserts below the neighbour instead of swapping.
