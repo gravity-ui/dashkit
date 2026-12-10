@@ -58,6 +58,13 @@ const NativeBase = GridStack as unknown as new (
 export class DashKitNativeGrid extends NativeBase {
     properties?: () => GridProperties;
     onCancel?: () => void;
+    restoreDragOrigin?: (
+        node: GridStackNode,
+        x: number,
+        y: number,
+        cellWidth: number,
+        cellHeight: number,
+    ) => boolean;
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
@@ -339,6 +346,25 @@ export class DashKitNativeGrid extends NativeBase {
             this.el.appendChild(this.placeholder);
             node.el = this.placeholder;
             this.engine.addNode(node);
+        }
+        if (
+            event.type === 'drag' &&
+            // Match native cell rounding before collision handling can move the origin again.
+            this.restoreDragOrigin?.(
+                node,
+                Math.round(ui.position.left / width),
+                Math.round(ui.position.top / height),
+                width,
+                height,
+            )
+        ) {
+            if (this._extraDragRow) {
+                this._extraDragRow = 0;
+                this._updateContainerHeight();
+            }
+            this._writePosAttr(el, node);
+            this.triggerEvent(event, el);
+            return;
         }
         super._dragOrResize(el, event, ui, node, width, height);
     }

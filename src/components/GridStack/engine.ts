@@ -1,3 +1,4 @@
+import type {ConfigLayout} from '../../shared';
 import type {CompactType} from '../../typings';
 
 import {requireValue} from './invariants';
@@ -33,6 +34,14 @@ type Internals = {
         options?: GridStackMoveOpts,
     ): boolean;
     _notify(): GridStackEngine;
+    cacheRects(
+        w: number,
+        h: number,
+        top: number,
+        right: number,
+        bottom: number,
+        left: number,
+    ): GridStackEngine;
 };
 // GridStack strips its @internal methods from declarations, but supports engine subclasses.
 const EngineBase = GridStackEngine as unknown as new (
@@ -229,6 +238,23 @@ export class DashKitEngine extends EngineBase {
             return false;
         }
         return moved;
+    }
+
+    restoreDragPositions(layout: ConfigLayout[]) {
+        const positions = new Map(layout.map((item) => [item.i, item]));
+        let restored = false;
+        for (const node of this.nodes) {
+            const position = node.id && positions.get(node.id);
+            if (position && !Utils.samePos(node, position)) {
+                Utils.copyPos(node, position);
+                node._dirty = true;
+                restored = true;
+            }
+        }
+        if (restored) {
+            this._notify();
+        }
+        return restored;
     }
 
     willItFit(nodeInput: GridStackNode & {w: number; h: number}) {
