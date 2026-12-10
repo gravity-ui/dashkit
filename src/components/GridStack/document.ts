@@ -183,6 +183,10 @@ type ResolvedLayout = {
     containers: ResolvedContainer[];
 };
 
+export function getGridStackColumnCount({grid, w}: Pick<ConfigSubGrid, 'grid'> & {w: number}) {
+    return grid.cols === 'auto' ? Math.max(1, Math.round(w)) : grid.cols;
+}
+
 // Native grids need root membership and effective columns. Saved rows keep local membership.
 export function resolveLayout(layout: ConfigLayout[]): ResolvedLayout {
     const hosts = new Map<string, ConfigLayout>();
@@ -228,7 +232,7 @@ export function resolveLayout(layout: ConfigLayout[]): ResolvedLayout {
         if (row.subGrid) {
             const {i, subGrid, ...position} = row;
             const {padding, gap, grid} = subGrid;
-            const cols = grid.cols === 'auto' ? Math.max(1, Math.round(row.w)) : grid.cols;
+            const cols = getGridStackColumnCount({grid, w: row.w});
             containers.push({...position, id: i, padding, gap, grid: {...grid, cols}});
         } else {
             widgets.push(row);

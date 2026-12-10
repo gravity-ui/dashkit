@@ -1,7 +1,13 @@
-import type {Config, ConfigLayout} from '../../shared';
+import type {Config, ConfigLayout, ConfigSubGrid} from '../../shared';
 import type {ReactGridLayoutProps} from '../../typings';
 
-import {getGridKey, getGroupId, validateConfig, validateGrid} from './document';
+import {
+    getGridKey,
+    getGridStackColumnCount,
+    getGroupId,
+    validateConfig,
+    validateGrid,
+} from './document';
 import type {ResolvedContainer} from './document';
 import {requireValue} from './invariants';
 import {intersects, packContainedGrid, packGrid} from './packing';
@@ -21,13 +27,33 @@ export function getGridGeometry(width: number, props: ReactGridLayoutProps) {
 
 export function visibleGeometry(
     layout: Pick<ConfigLayout, 'x' | 'y' | 'w' | 'h'>,
-    geometry: ReturnType<typeof getGridGeometry>,
+    geometry: Pick<ReturnType<typeof getGridGeometry>, 'stepX' | 'stepY' | 'gapX' | 'gapY'>,
 ) {
     return {
         left: layout.x * geometry.stepX,
         top: layout.y * geometry.stepY,
         width: Math.max(0, layout.w * geometry.stepX - geometry.gapX),
         height: Math.max(0, layout.h * geometry.stepY - geometry.gapY),
+    };
+}
+
+export function getGridStackContainerGeometry(
+    rect: {width: number; height: number},
+    {w, padding: [top, right, bottom, left], gap, grid}: ConfigSubGrid & {w: number},
+) {
+    const width = rect.width - left - right;
+    const height = rect.height - top - bottom;
+    const geometry = getGridGeometry(width, {
+        ...grid,
+        cols: getGridStackColumnCount({grid, w}),
+        margin: gap,
+        containerPadding: [0, 0],
+    });
+    return {
+        width,
+        height,
+        geometry,
+        maxHeight: Math.min(height, (grid.maxRows ?? Infinity) * geometry.stepY - geometry.gapY),
     };
 }
 
@@ -237,9 +263,11 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
                 parent.geometry,
             );
             checkExtent(container.id, rect, parent);
-            const [top, right, bottom, left] = container.padding;
-            const width = rect.width - left - right;
-            const height = rect.height - top - bottom;
+            const [top, , , left] = container.padding;
+            const {width, height, geometry, maxHeight} = getGridStackContainerGeometry(
+                rect,
+                container,
+            );
             if (height <= 0) {
                 throw new Error(
                     `DashKitGridStack: padding exceeds container "${container.id}" usable width or height`,
@@ -250,11 +278,6 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
                     `DashKitGridStack: padding exceeds container "${container.id}" usable width or height`,
                 );
             }
-            const geometry = getGridGeometry(width, {
-                ...container.grid,
-                margin: container.gap,
-                containerPadding: [0, 0],
-            });
             if (geometry.stepX <= 0) {
                 throw new GridStackWidthError(
                     `DashKitGridStack: padding exceeds container "${container.id}" width`,
@@ -265,10 +288,7 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
                 y: parent.y + rect.top + top,
                 geometry,
                 width,
-                height: Math.min(
-                    height,
-                    (container.grid.maxRows ?? Infinity) * geometry.stepY - geometry.gapY,
-                ),
+                height: maxHeight,
             });
             pending.splice(index, 1);
             resolved = true;
