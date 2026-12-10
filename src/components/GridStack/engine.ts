@@ -55,9 +55,9 @@ export class DashKitEngine extends EngineBase {
     mode: EngineMode = {};
     restoring = false;
     dropSize?: GridStackNode & {id: string; w: number; h: number};
-    private dragStart?: ReadonlyMap<string, GridStackPosition>;
+    private dragStart?: ReadonlyMap<string, ConfigLayout>;
     private dragEntry?: {node: GridStackNode; position: GridStackPosition};
-    private dragTarget?: {node: GridStackNode; position: GridStackPosition};
+    private dragTarget?: {node: GridStackNode; position: GridStackPosition; swapUp: boolean};
 
     nodeBoundFix(nodeInput: GridStackNode, resizing?: boolean) {
         const node = nodeInput;
@@ -301,7 +301,26 @@ export class DashKitEngine extends EngineBase {
             w: options.w ?? node.w,
             h: options.h ?? node.h,
         };
-        if (this.dragTarget?.node === node && Utils.samePos(this.dragTarget.position, target)) {
+        const origin = start.get(node.id ?? '');
+        const gap = Number(node.grid?.opts.marginBottom ?? 0);
+        // Match the upward RGL exchange using the visible height, excluding the row gap.
+        const swapUp = Boolean(
+            origin &&
+                !node.subGrid &&
+                !this.mode.allowOverlap &&
+                !this.mode.preventCollision &&
+                this.mode.compactType !== 'horizontal' &&
+                this.mode.compactType !== 'horizontal-nowrap' &&
+                target.x === origin.x &&
+                rect.y !== undefined &&
+                rect.y >= (origin.y - origin.h) * cellHeight &&
+                rect.y <= origin.y * cellHeight - gap - (origin.h * cellHeight - gap) / 4,
+        );
+        if (
+            this.dragTarget?.node === node &&
+            this.dragTarget.swapUp === swapUp &&
+            Utils.samePos(this.dragTarget.position, target)
+        ) {
             return false;
         }
         if (this.dragEntry?.node !== node) {
@@ -330,7 +349,22 @@ export class DashKitEngine extends EngineBase {
         preview.saveInitial();
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
-        if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
+        const upper =
+            swapUp && origin
+                ? preview.nodes.find(
+                      (entry) =>
+                          !entry.subGrid &&
+                          entry.x === origin.x &&
+                          entry.y + entry.h === origin.y &&
+                          entry.w === origin.w &&
+                          entry.h === origin.h,
+                  )
+                : undefined;
+        if (
+            !candidate ||
+            (!(upper && preview.swap(candidate, upper)) &&
+                !preview.moveNodeCheck(candidate, {...options}))
+        ) {
             if (!this.mode.preventCollision && node.id && start.has(node.id)) {
                 // Keep the last accepted position only if restoring the neighbours leaves it valid.
                 const fits = this.nodes.every(
@@ -344,7 +378,7 @@ export class DashKitEngine extends EngineBase {
             return false;
         }
 
-        this.dragTarget = {node, position: target};
+        this.dragTarget = {node, position: target, swapUp};
         return this.applyDragPositions(new Map(preview.nodes.map((item) => [item.id, item])));
     }
 
