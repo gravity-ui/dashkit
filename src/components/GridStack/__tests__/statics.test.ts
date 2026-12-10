@@ -209,18 +209,27 @@ test.each(['vertical', 'horizontal'] as const)(
     },
 );
 
-// Critical: yes. No-space insertion must not persist an overflowed second row.
-test('finite nowrap insertion budgets sibling widgets and containers and rejects a full row', () => {
+test('nowrap insertion keeps a saved full row and appends below it', () => {
     const full = withGroupRows({...config}, [{...box, w: 12}]);
     const input = JSON.stringify(full);
-    expect(() =>
-        DashKitGridStack.setItem({
-            config: full,
-            item: {type, data: {}},
-            groups: groups('horizontal-nowrap'),
-        }),
-    ).toThrow('no space');
+    const appended = DashKitGridStack.setItem({
+        config: full,
+        item: {type, data: {}},
+        groups: groups('horizontal-nowrap'),
+    });
+    expect(appended.layout.at(-1)).toMatchObject({x: 0, y: 6, w: 4, h: 2});
+    expect(groupRows(appended.layout)).toEqual(groupRows(full.layout));
     expect(JSON.stringify(full)).toBe(input);
+
+    const bounded = [
+        {gridProperties: () => ({cols: 12, maxRows: 6, compactType: 'horizontal-nowrap' as const})},
+    ];
+    expect(DashKitGridStack.setItem({config: full, item: {type, data: {}}, groups: bounded})).toBe(
+        full,
+    );
+});
+
+test('nowrap insertion fits the remaining width when available', () => {
     const available = withGroupRows({...config}, [{...box, w: 9}]);
     const next = DashKitGridStack.setItem({
         config: available,
