@@ -6,7 +6,7 @@ import {packContainedGrid, packGrid} from './packing';
 import {GridStackEngine, Utils} from './runtime';
 import type {GridStackMoveOpts, GridStackNode, GridStackPosition} from './runtime';
 
-export type EngineMode = {
+export type LayoutPolicy = {
     compactType?: CompactType;
     allowOverlap?: boolean;
     preventCollision?: boolean;
@@ -48,7 +48,7 @@ type Internals = {
         left: number,
     ): GridStackEngine;
 };
-// SAFETY: GridStack 12.6.0 ships these prototype methods and strips them from its declarations.
+// SAFETY: GridStack ships these prototype methods and strips them from its declarations.
 const EngineBase = GridStackEngine as new (
     options?: ConstructorParameters<typeof GridStackEngine>[0],
 ) => GridStackEngine & Internals;
@@ -56,7 +56,7 @@ const EngineBase = GridStackEngine as new (
 /** A per-grid engine: the stock maxRow simulators instantiate the stock class. */
 export class DashKitEngine extends EngineBase {
     declare nodes: EngineNode[];
-    mode: EngineMode = {};
+    layoutPolicy: LayoutPolicy = {};
     restoring = false;
     dropSize?: GridStackNode & {id: string; w: number; h: number};
     private dragStart?: ReadonlyMap<string, GridStackPosition>;
@@ -105,18 +105,20 @@ export class DashKitEngine extends EngineBase {
     }
 
     collide(...args: Parameters<GridStackEngine['collide']>) {
-        return this.restoring || this.mode.allowOverlap ? undefined : super.collide(...args);
+        return this.restoring || this.layoutPolicy.allowOverlap
+            ? undefined
+            : super.collide(...args);
     }
 
     collideAll(...args: Parameters<GridStackEngine['collideAll']>) {
-        return this.restoring || this.mode.allowOverlap ? [] : super.collideAll(...args);
+        return this.restoring || this.layoutPolicy.allowOverlap ? [] : super.collideAll(...args);
     }
 
     _useEntireRowArea(node: EngineNode, next: EngineNode) {
         return (
             super._useEntireRowArea(node, next) ||
             // Moving above a full row should push its neighbors down with it.
-            (this.mode.compactType === 'vertical' &&
+            (this.layoutPolicy.compactType === 'vertical' &&
                 node._moving === true &&
                 next.y < node.y &&
                 this.collideAll(node, next).some(({locked, w}) => !locked && w === this.column))
@@ -127,8 +129,8 @@ export class DashKitEngine extends EngineBase {
         if (
             this.restoring ||
             this.batchMode ||
-            this.mode.allowOverlap ||
-            (this.mode.compactType === null && restoreMaxRows === undefined)
+            this.layoutPolicy.allowOverlap ||
+            (this.layoutPolicy.compactType === null && restoreMaxRows === undefined)
         ) {
             return this;
         }
@@ -142,9 +144,15 @@ export class DashKitEngine extends EngineBase {
             : this.nodes;
         const markDirty = (node: EngineNode) => Object.assign(node, {_dirty: true});
         if (restoreMaxRows === undefined) {
-            packGrid(nodes, this.column, this.mode.compactType, markDirty);
+            packGrid(nodes, this.column, this.layoutPolicy.compactType, markDirty);
         } else {
-            packContainedGrid(nodes, this.column, restoreMaxRows, this.mode.compactType, markDirty);
+            packContainedGrid(
+                nodes,
+                this.column,
+                restoreMaxRows,
+                this.layoutPolicy.compactType,
+                markDirty,
+            );
         }
         return this;
     }
@@ -155,12 +163,12 @@ export class DashKitEngine extends EngineBase {
         collide?: EngineNode,
         options: GridStackMoveOpts = {},
     ) {
-        if (this.restoring || this.batchMode || this.mode.allowOverlap) {
+        if (this.restoring || this.batchMode || this.layoutPolicy.allowOverlap) {
             return false;
         }
         // Let rightward drags pass the neighbour before packing the single row.
         if (
-            this.mode.compactType === 'horizontal-nowrap' &&
+            this.layoutPolicy.compactType === 'horizontal-nowrap' &&
             node._moving &&
             options.rect &&
             next.x > node.x
@@ -169,7 +177,7 @@ export class DashKitEngine extends EngineBase {
         }
         // A downward drag across the same row inserts below the neighbour instead of swapping.
         if (
-            this.mode.compactType === 'vertical' &&
+            this.layoutPolicy.compactType === 'vertical' &&
             node._moving &&
             options.rect &&
             !options.nested &&
@@ -192,8 +200,8 @@ export class DashKitEngine extends EngineBase {
             return true;
         }
         if (
-            this.mode.compactType !== 'horizontal' &&
-            this.mode.compactType !== 'horizontal-nowrap'
+            this.layoutPolicy.compactType !== 'horizontal' &&
+            this.layoutPolicy.compactType !== 'horizontal-nowrap'
         ) {
             return super._fixCollisions(node, next, collide, options);
         }
@@ -213,12 +221,16 @@ export class DashKitEngine extends EngineBase {
     }
 
     moveNodeCheck(node: EngineNode, optionsInput: GridStackMoveOpts) {
+        if (this.restoring) {
+            // Controlled geometry is validated as a document. Intermediate restores may still overlap.
+            return this.moveNode(node, optionsInput);
+        }
         const preview = this.previewDrag(node, optionsInput);
         if (preview !== undefined) {
             return preview;
         }
         const options = optionsInput;
-        if (this.mode.compactType === 'horizontal-nowrap') {
+        if (this.layoutPolicy.compactType === 'horizontal-nowrap') {
             const maxW =
                 this.column -
                 this.nodes.reduce((sum, other) => sum + (other === node ? 0 : other.w), 0);
@@ -231,7 +243,11 @@ export class DashKitEngine extends EngineBase {
         }
         const next = {...node, ...options};
         this.nodeBoundFix(next, Boolean(options.resizing));
-        if (this.mode.preventCollision && !this.mode.allowOverlap && this.collide(node, next)) {
+        if (
+            this.layoutPolicy.preventCollision &&
+            !this.layoutPolicy.allowOverlap &&
+            this.collide(node, next)
+        ) {
             return false;
         }
         if (node.w === next.w && node.h === next.h && node.x === next.x && node.y === next.y) {
@@ -318,7 +334,7 @@ export class DashKitEngine extends EngineBase {
         const preview = new DashKitEngine({
             column: this.column,
             maxRow: this.maxRow,
-            float: this.float,
+            mode: this.mode,
             nodes: ordered.map((item) => {
                 const initial =
                     (item.id && start.get(item.id)) ||
@@ -329,12 +345,12 @@ export class DashKitEngine extends EngineBase {
                 return copy;
             }),
         });
-        preview.mode = this.mode;
+        preview.layoutPolicy = this.layoutPolicy;
         preview.saveInitial();
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
         if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
-            if (!this.mode.preventCollision && node.id && start.has(node.id)) {
+            if (!this.layoutPolicy.preventCollision && node.id && start.has(node.id)) {
                 // Keep the last accepted position only if restoring the neighbours leaves it valid.
                 const fits = this.nodes.every(
                     (other) =>
@@ -364,7 +380,7 @@ export class DashKitEngine extends EngineBase {
         if (
             input.w > this.column ||
             (this.maxRow && input.h > this.maxRow) ||
-            (this.mode.compactType === 'horizontal-nowrap' &&
+            (this.layoutPolicy.compactType === 'horizontal-nowrap' &&
                 input.w +
                     this.nodes.reduce(
                         (sum, entry) => sum + (input.id && entry.id === input.id ? 0 : entry.w),
@@ -374,8 +390,8 @@ export class DashKitEngine extends EngineBase {
         ) {
             return false;
         }
-        const clone = new DashKitEngine({column: this.column, float: true});
-        clone.mode = this.mode;
+        const clone = new DashKitEngine({column: this.column, mode: 'float'});
+        clone.layoutPolicy = this.layoutPolicy;
         clone.nodes = this.nodes
             .filter((entry) => !input.id || entry.id !== input.id)
             .map((entry) => ({...entry, el: undefined, grid: undefined}));
@@ -383,7 +399,7 @@ export class DashKitEngine extends EngineBase {
         if (this.maxRow && candidate.y !== undefined) {
             candidate.y = Math.max(0, Math.min(candidate.y, this.maxRow - candidate.h));
         }
-        if (this.mode.allowOverlap && candidate.x === undefined) {
+        if (this.layoutPolicy.allowOverlap && candidate.x === undefined) {
             candidate.x = candidate.y = 0;
         }
         clone.addNode(candidate);

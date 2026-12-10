@@ -10,7 +10,7 @@ const nodes = (engine: DashKitEngine) =>
 // Critical: yes. Native bounded simulations must not move unrelated saved report widgets.
 test('overlap survives bounded batch load, move, resize and removal', () => {
     const engine = new DashKitEngine({column: 640, maxRow: 400});
-    engine.mode = {allowOverlap: true, compactType: null};
+    engine.layoutPolicy = {allowOverlap: true, compactType: null};
     engine.batchUpdate();
     const a = engine.addNode({id: 'a', x: 40, y: 40, w: 160, h: 100});
     const b = engine.addNode({id: 'b', x: 120, y: 80, w: 180, h: 120});
@@ -59,7 +59,7 @@ test.each([
     ],
 ] as const)('compacts %s without reversing collision priority', (compactType, input, expected) => {
     const engine = new DashKitEngine({column: 12});
-    engine.mode = {compactType};
+    engine.layoutPolicy = {compactType};
     engine.batchUpdate();
     input.forEach((entry) => engine.addNode({...entry}));
     engine.batchUpdate(false);
@@ -68,7 +68,7 @@ test.each([
 
 test('preventCollision rejects an occupied move and preserves min/max constraints', () => {
     const engine = new DashKitEngine({column: 12, maxRow: 10});
-    engine.mode = {compactType: null, preventCollision: true};
+    engine.layoutPolicy = {compactType: null, preventCollision: true};
     engine.addNode({id: 'a', x: 0, y: 0, w: 3, h: 2});
     const b = engine.addNode({id: 'b', x: 6, y: 0, w: 3, h: 2, minW: 2, minH: 2, maxW: 4, maxH: 3});
     expect(engine.moveNodeCheck(b as (typeof engine.nodes)[number], {x: 1, y: 0})).toBe(false);
@@ -81,7 +81,7 @@ test('preventCollision rejects an occupied move and preserves min/max constraint
 
 test('nowrap consumes remaining width and rejects growth beyond the row', () => {
     const engine = new DashKitEngine({column: 12, maxRow: 2});
-    engine.mode = {compactType: 'horizontal-nowrap'};
+    engine.layoutPolicy = {compactType: 'horizontal-nowrap'};
     engine.addNode({id: 'a', x: 0, y: 0, w: 8, h: 2});
     const b = engine.addNode({id: 'b', x: 8, y: 0, w: 3, h: 2});
     engine.moveNodeCheck(b as (typeof engine.nodes)[number], {w: 9, y: 3, resizing: true});
@@ -90,7 +90,7 @@ test('nowrap consumes remaining width and rejects growth beyond the row', () => 
 
 test('finite nowrap fit rejects a second row even when vertical bounds have room', () => {
     const engine = new DashKitEngine({column: 12, maxRow: 4});
-    engine.mode = {compactType: 'horizontal-nowrap'};
+    engine.layoutPolicy = {compactType: 'horizontal-nowrap'};
     engine.batchUpdate();
     engine.addNode({id: 'a', x: 0, y: 0, w: 8, h: 2});
     engine.addNode({id: 'b', x: 8, y: 0, w: 4, h: 2});
@@ -105,7 +105,7 @@ test('finite nowrap fit rejects a second row even when vertical bounds have room
 // Critical: yes. Repeated native palette motion must keep a fitting preview instead of flickering/rejecting it.
 test('nowrap fit excludes the existing preview from both width budget and simulation', () => {
     const engine = new DashKitEngine({column: 12, maxRow: 4});
-    engine.mode = {compactType: 'horizontal-nowrap'};
+    engine.layoutPolicy = {compactType: 'horizontal-nowrap'};
     engine.addNode({id: 'saved', x: 0, y: 0, w: 8, h: 2});
     engine.addNode({id: 'preview', x: 8, y: 0, w: 4, h: 2});
     const before = nodes(engine);
@@ -117,8 +117,8 @@ test('nowrap fit excludes the existing preview from both width budget and simula
 });
 
 test('converted native drop survives admission, clone bounds and preview fit', () => {
-    const engine = new DashKitEngine({column: 12, maxRow: 10, float: true});
-    engine.mode = {compactType: null};
+    const engine = new DashKitEngine({column: 12, maxRow: 10, mode: 'float'});
+    engine.layoutPolicy = {compactType: null};
     engine.addNode({id: 'occupied', x: 0, y: 5, w: 12, h: 5});
     const source = {id: 'moving', x: 0, y: 0, w: 10, h: 10};
     engine.dropSize = {id: 'moving', w: 10, h: 4};
@@ -136,8 +136,8 @@ test.each([null, 'vertical', 'horizontal', 'horizontal-nowrap'] as const)(
     'public engine move respects overlap with %s compaction',
     (compactType) => {
         for (const allowOverlap of [true, false]) {
-            const engine = new DashKitEngine({column: 12, maxRow: 10, float: true});
-            engine.mode = {compactType, allowOverlap};
+            const engine = new DashKitEngine({column: 12, maxRow: 10, mode: 'float'});
+            engine.layoutPolicy = {compactType, allowOverlap};
             engine.restoring = true;
             engine.addNode({id: 'a', x: 0, y: 0, w: 4, h: 2});
             const b = engine.addNode({id: 'b', x: 6, y: 0, w: 3, h: 2});
@@ -166,8 +166,8 @@ test.each([
 ])(
     'fractional load, move and fit retain dimensions at %j and resizing still enforces constraints',
     ({x, y}) => {
-        const engine = new DashKitEngine({column: 12, maxRow: 4, float: true});
-        engine.mode = {compactType: null};
+        const engine = new DashKitEngine({column: 12, maxRow: 4, mode: 'float'});
+        engine.layoutPolicy = {compactType: null};
         const constraints = {minW: 2, minH: 2, maxW: 3, maxH: 3};
         const saved = {id: 'fraction', x, y, w: 0.5, h: 0.5, ...constraints};
         const a = engine.addNode({...saved}) as (typeof engine.nodes)[number];
@@ -203,7 +203,7 @@ test.each([
 
 test.each([1, 2])('nowrap moves retain subunit saved width with minW %s', (minW) => {
     const engine = new DashKitEngine({column: 12, maxRow: 4});
-    engine.mode = {compactType: 'horizontal-nowrap', allowOverlap: true};
+    engine.layoutPolicy = {compactType: 'horizontal-nowrap', allowOverlap: true};
     const node = engine.addNode({id: 'fraction', x: 0, y: 0, w: 0.5, h: 0.5, minW, minH: 1});
     expect(engine.moveNodeCheck(node as (typeof engine.nodes)[number], {x: 3, y: 0})).toBe(true);
     expect(node).toMatchObject({x: 3, y: 0, w: 0.5, h: 0.5, minW, minH: 1});
@@ -217,8 +217,8 @@ test.each([1, 2])('nowrap moves retain subunit saved width with minW %s', (minW)
 
 // Critical: yes. Finite row bounds must not hide a collision by clamping a pushed neighbour.
 test('finite fit and move simulate collision overflow before rejecting atomically', () => {
-    const engine = new DashKitEngine({column: 6, maxRow: 8, float: true});
-    engine.mode = {compactType: null};
+    const engine = new DashKitEngine({column: 6, maxRow: 8, mode: 'float'});
+    engine.layoutPolicy = {compactType: null};
     const a = engine.addNode({id: 'a', x: 0, y: 0, w: 6, h: 4});
     engine.addNode({id: 'b', x: 0, y: 4, w: 6, h: 4});
     const before = nodes(engine);
@@ -230,8 +230,8 @@ test('finite fit and move simulate collision overflow before rejecting atomicall
 
 // Critical: yes. Admission must clamp the incoming node while leaving pushed neighbours free to expose overflow.
 test('finite fit bounds the incoming candidate before unbounded collision simulation', () => {
-    const engine = new DashKitEngine({column: 5, maxRow: 4, float: true});
-    engine.mode = {compactType: null};
+    const engine = new DashKitEngine({column: 5, maxRow: 4, mode: 'float'});
+    engine.layoutPolicy = {compactType: null};
     const candidate = {id: 'incoming', x: 2, y: 3, w: 3, h: 2};
     expect(engine.willItFit(candidate)).toBe(true);
     expect(candidate).toMatchObject({_willFitPos: {x: 2, y: 2, w: 3, h: 2}});
@@ -249,8 +249,13 @@ test.each([true, false])(
             {i: 'd', x: 2, y: 0, w: 2, h: 2},
         ];
         const onChange = jest.fn();
-        const engine = new DashKitEngine({column: 8, maxRow: 10, float, onChange});
-        engine.mode = {compactType: 'vertical'};
+        const engine = new DashKitEngine({
+            column: 8,
+            maxRow: 10,
+            mode: float ? 'float' : 'top',
+            onChange,
+        });
+        engine.layoutPolicy = {compactType: 'vertical'};
         engine.batchUpdate();
         layout.forEach(({i, ...position}) => engine.addNode({id: i, ...position}));
         engine.batchUpdate(false);

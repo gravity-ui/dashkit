@@ -200,11 +200,11 @@ for (const {legacy, nested, initialCompactType} of [
                 );
                 await host('b').waitFor();
                 if (!legacy) {
-                    const mode = await host('b').evaluate(
-                        (el: NativeElement) => el.gridstackNode.grid.engine.mode,
+                    const layoutPolicy = await host('b').evaluate(
+                        (el: NativeElement) => el.gridstackNode.grid.engine.layoutPolicy,
                     );
-                    assert.equal(mode.compactType, compactType);
-                    assert.equal(mode.allowOverlap, allowOverlap);
+                    assert.equal(layoutPolicy.compactType, compactType);
+                    assert.equal(layoutPolicy.allowOverlap, allowOverlap);
                 }
                 const dy = compactType === 'horizontal-nowrap' ? 0 : 40;
                 if (

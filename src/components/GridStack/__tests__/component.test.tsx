@@ -362,8 +362,14 @@ test('StrictMode custom plugin handles bind after portal render and update witho
                 this.style.position === 'fixed'
                     ? parseFloat(this.style.top) || 0
                     : (node?.y || 0) * 20;
-            const width = this.style.width === '1px' ? 1 : (node?.w || 12) * 50;
-            const height = this.style.height === '1px' ? 1 : (node?.h || 20) * 20;
+            const width =
+                this.style.zIndex === '-999999'
+                    ? parseFloat(this.style.width)
+                    : (node?.w || 12) * 50;
+            const height =
+                this.style.zIndex === '-999999'
+                    ? parseFloat(this.style.height)
+                    : (node?.h || 20) * 20;
             return {
                 x,
                 y,

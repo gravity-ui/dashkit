@@ -22,9 +22,16 @@
         overflow: visible;
     }
 
+    &__host.grid-stack-item.ui-draggable-armed {
+        // The native wiggle replaces the host's positioning transform before touch drag measures it.
+        animation: none;
+    }
+
     &__host > .ui-resizable-handle {
         background-image: none;
         transform: none;
+        // A handle must not cover overlapping widgets above its own host.
+        z-index: auto;
     }
 
     &__container {

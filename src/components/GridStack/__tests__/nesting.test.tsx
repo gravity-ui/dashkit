@@ -832,11 +832,11 @@ test('explicit container compaction is independent from global legacy verticalCo
         const view = render(<DashKitGridStack config={nested} editMode />);
         const grids = [
             ...view.container.querySelectorAll<
-                HTMLElement & {gridstack: {engine: {mode: {compactType: unknown}}}}
+                HTMLElement & {gridstack: {engine: {layoutPolicy: {compactType: unknown}}}}
             >('.grid-stack'),
         ];
-        expect(grids[0].gridstack.engine.mode.compactType).toBeNull();
-        expect(grids[1].gridstack.engine.mode.compactType).toBe('horizontal');
+        expect(grids[0].gridstack.engine.layoutPolicy.compactType).toBeNull();
+        expect(grids[1].gridstack.engine.layoutPolicy.compactType).toBe('horizontal');
         expect(DashKitGridStack.reflowLayout({layout: nested.layout})[0].x).toBe(0);
         view.unmount();
     } finally {
@@ -1026,8 +1026,14 @@ test.each(['drag', 'resize'] as const)(
                     this.style.position === 'fixed'
                         ? parseFloat(this.style.top) || 0
                         : (node?.y || 0) * 20;
-                const width = this.style.width === '1px' ? 1 : (node?.w || 12) * (640 / 12);
-                const height = this.style.height === '1px' ? 1 : (node?.h || 20) * 20;
+                const width =
+                    this.style.zIndex === '-999999'
+                        ? parseFloat(this.style.width)
+                        : (node?.w || 12) * (640 / 12);
+                const height =
+                    this.style.zIndex === '-999999'
+                        ? parseFloat(this.style.height)
+                        : (node?.h || 20) * 20;
                 return {
                     x,
                     y,

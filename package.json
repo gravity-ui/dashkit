@@ -88,7 +88,7 @@
   },
   "dependencies": {
     "@bem-react/classname": "^1.6.0",
-    "gridstack": "12.6.0",
+    "gridstack": "14.1.1",
     "hashids": "^2.2.8",
     "immutability-helper": "^3.1.1",
     "prop-types": "^15.8.1",

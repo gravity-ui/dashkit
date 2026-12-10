@@ -36,7 +36,7 @@ import {
     validateGridStackGeometry,
     visibleGeometry,
 } from './geometry';
-import {getEngineMode, getGridProperties} from './grid-properties';
+import {getLayoutPolicy, getGridProperties} from './grid-properties';
 import type {GridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {DashKitNativeGrid} from './native-grid';
@@ -523,7 +523,7 @@ class GridStackCanvas extends React.PureComponent {
             column: properties.cols,
             cellHeight: properties.rowHeight + properties.margin[1],
             margin: 0,
-            float: true,
+            mode: 'float',
             animate: false,
             auto: false,
             engineClass: DashKitEngine,
@@ -899,7 +899,7 @@ class GridStackCanvas extends React.PureComponent {
                     // Restore uses the new settings before the next DOM measurement.
                     const properties = this.getProperties(key);
                     child.engine.column = properties.cols;
-                    child.engine.mode = getEngineMode(properties);
+                    child.engine.layoutPolicy = getLayoutPolicy(properties);
                     child.engine.maxRow = requireValue(
                         properties.maxRows,
                         'containing grid row capacity',
@@ -1079,7 +1079,7 @@ class GridStackCanvas extends React.PureComponent {
         record.root.style.top = `${paddingY}px`;
         record.root.style.width = `${Math.max(0, width - 2 * paddingX + gapX)}px`;
         const {engine} = record;
-        engine.mode = getEngineMode(properties);
+        engine.layoutPolicy = getLayoutPolicy(properties);
         engine.column = properties.cols;
         engine.maxRow = Number.isFinite(properties.maxRows)
             ? requireValue(properties.maxRows, 'properties.maxRows')
@@ -1691,7 +1691,7 @@ class GridStackCanvas extends React.PureComponent {
             this.clearPreview();
             return;
         }
-        if (engine.mode.preventCollision) {
+        if (engine.layoutPolicy.preventCollision) {
             const bounded = {...entry};
             engine.nodeBoundFix(bounded);
             if (engine.collideAll(bounded, bounded).some(({id}) => id !== TEMPORARY_ITEM_ID)) {
@@ -1878,7 +1878,7 @@ class GridStackCanvas extends React.PureComponent {
                     const proposal = new DashKitEngine({
                         column: engine.column,
                         maxRow: remaining + entry.y,
-                        float: true,
+                        mode: 'float',
                         nodes: engine.nodes.map((node) => {
                             const saved = this.context.layout.find(({i}) => i === node.id);
                             const next = {...node};
@@ -1899,7 +1899,7 @@ class GridStackCanvas extends React.PureComponent {
                             return next;
                         }),
                     });
-                    proposal.mode = engine.mode;
+                    proposal.layoutPolicy = engine.layoutPolicy;
                     // A bounded reflow can clamp a sibling into overlap instead of overflowing.
                     if (
                         !reflowAutoheight(
