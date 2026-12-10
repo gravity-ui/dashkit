@@ -260,6 +260,8 @@ test.each([true, false])(
             engine.nodes.find(({id}) => id === 'b'),
             'dragged widget',
         );
+        engine.beginUpdate(dragged);
+        Object.assign(dragged, {_moving: true});
         const drag = (x: number, y: number) =>
             engine.moveNodeCheck(dragged, {
                 x,
@@ -285,5 +287,10 @@ test.each([true, false])(
             'a',
             'b',
         ]);
+
+        // A rejected hover at y=1 overlaps less than the required collision threshold.
+        expect(drag(0, 0)).toBe(true);
+        expect(drag(0, 1)).toBe(true);
+        expect(nodes(engine)).toEqual(layout.map(({i, ...position}) => ({id: i, ...position})));
     },
 );

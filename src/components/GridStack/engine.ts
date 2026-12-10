@@ -298,7 +298,11 @@ export class DashKitEngine extends EngineBase {
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
         if (!candidate || !preview.moveNodeCheck(candidate, {...options})) {
-            return false;
+            if (this.mode.preventCollision) {
+                return false;
+            }
+            // A rejected hover must not commit displacements from an earlier preview.
+            return Boolean(node.id && start.has(node.id) && this.restoreDragPositions());
         }
 
         this.dragTarget = {node, position: target};
