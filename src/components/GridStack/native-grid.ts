@@ -202,12 +202,14 @@ export class DashKitNativeGrid extends NativeBase {
         const drag = (el as DDElementHost).ddElement?.ddDraggable as
             | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDraggable']> & {
                   _dropShape: typeof pointerDropShape;
+                  _getHandleBox: () => undefined;
                   _scrollEdges: typeof visibleScrollEdges;
               })
             | undefined;
         if (drag) {
             // DashKit chooses drop zones by pointer position, regardless of where the widget was grabbed.
             drag._dropShape = pointerDropShape;
+            drag._getHandleBox = () => undefined;
             // Sticky controls can obscure part of the scrollport.
             drag._scrollEdges = visibleScrollEdges;
         }
