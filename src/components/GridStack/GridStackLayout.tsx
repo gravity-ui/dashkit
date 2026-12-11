@@ -1314,34 +1314,37 @@ class GridStackCanvas extends React.PureComponent {
             return {w: requireValue(node.w, 'node.w'), h: requireValue(node.h, 'node.h')};
         }
         const visible = this.active || visibleGeometry(position(id, node), source.geometry);
-        const constraints = this.convertConstraints(
+        const size = this.convertDropDimensions(
             this.active?.oldItem || node,
             source,
             target,
-            true,
+            visible,
         );
-        if (
-            (constraints.maxW !== undefined && (constraints.minW ?? 1) > constraints.maxW) ||
-            (constraints.maxH !== undefined && (constraints.minH ?? 1) > constraints.maxH)
-        ) {
+        if (!size) {
             return undefined;
         }
+        const {w, h, minW = 1, maxW = Infinity, minH = 1, maxH = Infinity} = size;
         return {
-            w: Math.max(
-                constraints.minW ?? 1,
-                Math.min(
-                    container ? Infinity : target.geometry.cols,
-                    constraints.maxW ?? Infinity,
-                    Math.round((visible.width + target.geometry.gapX) / target.geometry.stepX),
-                ),
-            ),
-            h: Math.max(
-                constraints.minH ?? 1,
-                Math.min(
-                    constraints.maxH ?? Infinity,
-                    Math.round((visible.height + target.geometry.gapY) / target.geometry.stepY),
-                ),
-            ),
+            ...size,
+            w: Math.max(minW, Math.min(container ? Infinity : target.geometry.cols, maxW, w)),
+            h: Math.max(minH, Math.min(maxH, h)),
+        };
+    }
+
+    private convertDropDimensions(
+        entry: Partial<WidgetLayout>,
+        source: GridRecord,
+        target: GridRecord,
+        {width, height}: {width: number; height: number},
+    ) {
+        const constraints = this.convertConstraints(entry, source, target, true);
+        if (hasInvertedConstraints(constraints)) {
+            return undefined;
+        }
+        const {gapX, gapY, stepX, stepY} = target.geometry;
+        return {
+            w: Math.round((width + gapX) / stepX),
+            h: Math.round((height + gapY) / stepY),
             ...constraints,
         };
     }
@@ -1741,38 +1744,21 @@ class GridStackCanvas extends React.PureComponent {
             ...this.context.dragOverPlugin.defaultLayout,
             ...this.context.dragProps?.layout,
         };
+        const {cols, gapX, gapY, stepX, stepY} = source.geometry;
         const defaults = record.containerId
-            ? {
-                  w: Math.max(
-                      1,
-                      Math.round(
-                          ((Number.isFinite(raw.w) ? raw.w : source.geometry.cols) *
-                              source.geometry.stepX -
-                              source.geometry.gapX +
-                              record.geometry.gapX) /
-                              record.geometry.stepX,
-                      ),
-                  ),
-                  h: Math.max(
-                      1,
-                      Math.round(
-                          (raw.h * source.geometry.stepY -
-                              source.geometry.gapY +
-                              record.geometry.gapY) /
-                              record.geometry.stepY,
-                      ),
-                  ),
-                  ...this.convertConstraints(raw, source, record, true),
-              }
+            ? this.convertDropDimensions(raw, source, record, {
+                  width: (Number.isFinite(raw.w) ? raw.w : cols) * stepX - gapX,
+                  height: raw.h * stepY - gapY,
+              })
             : undefined;
+        if (record.containerId && !defaults) {
+            this.clearPreview();
+            return;
+        }
         if (defaults) {
-            if (hasInvertedConstraints(defaults)) {
-                this.clearPreview();
-                return;
-            }
             const {minW = 1, maxW = Infinity, minH = 1, maxH = Infinity} = defaults;
-            defaults.w = Math.min(maxW, Math.max(minW, defaults.w));
-            defaults.h = Math.min(maxH, Math.max(minH, defaults.h));
+            defaults.w = Math.min(maxW, Math.max(1, minW, defaults.w));
+            defaults.h = Math.min(maxH, Math.max(1, minH, defaults.h));
         }
         const layout = this.readDocument();
         const sizes = this.context.onDropDragOver(
