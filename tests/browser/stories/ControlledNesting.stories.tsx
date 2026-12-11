@@ -3,7 +3,7 @@ import React from 'react';
 import type {Meta, StoryFn} from '@storybook/react';
 
 import {DashKitGridStack} from '../../../src/gridstack';
-import type {Config} from '../../../src/shared';
+import type {Config, ConfigLayout} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
 import {withContainerRows} from '../container-fixture';
 import type {ContainerRow} from '../container-fixture';
@@ -20,10 +20,21 @@ class Widget extends React.Component<PluginWidgetProps> {
             >
                 {this.props.id}
                 <span className="nested-drag-handle">Move {this.props.id}</span>
+                {this.props.data.autoheight === true && (
+                    <button onClick={this.adjustHeight}>Shrink widget</button>
+                )}
             </div>
         );
     }
     getMeta = () => Promise.resolve({identity: this.identity});
+
+    private adjustHeight = () => {
+        const {id, layout, adjustWidgetLayout} = this.props;
+        const row = layout.find(({i}) => i === id);
+        if (row) {
+            adjustWidgetLayout({widgetId: id, adjustedWidgetLayout: {...row, h: 2}});
+        }
+    };
 }
 const type = 'controlled-nesting-browser';
 DashKitGridStack.reloadPlugins({
@@ -115,3 +126,56 @@ function ControlledNesting({customHandle = false}: {customHandle?: boolean}) {
 export default {title: 'Tests/Controlled Nesting', component: ControlledNesting} satisfies Meta;
 export const Contained: StoryFn = () => <ControlledNesting />;
 export const CustomHandles: StoryFn = () => <ControlledNesting customHandle />;
+
+const autoheightConfig = withContainerRows(
+    {
+        ...initial,
+        items: [{...initial.items[0], data: {autoheight: true}}],
+        layout: [{i: 'a', x: 0, y: 0, w: 4, h: 6}],
+    },
+    [
+        {i: 'short', x: 8, y: 0, w: 7, h: 4},
+        {i: 'tall', x: 16, y: 0, w: 7, h: 8},
+    ].map((row) => ({
+        ...row,
+        subGrid: {
+            padding: [0, 0, 0, 0],
+            gap: [0, 0],
+            grid: {cols: row.w, rowHeight: 20, compactType: null, allowOverlap: true},
+        },
+    })),
+);
+const autoheightGroups: DashKitGroup[] = [
+    {
+        gridProperties: () => ({
+            cols: 24,
+            width: 720,
+            rowHeight: 20,
+            margin: [0, 0],
+            containerPadding: [0, 0],
+            compactType: null,
+            allowOverlap: true,
+            isBounded: true,
+        }),
+    },
+];
+
+export const AutoheightTransfer: StoryFn = () => {
+    const [savedLayout, setSavedLayout] = React.useState<ConfigLayout[]>([]);
+    const [dragStops, setDragStops] = React.useState(0);
+
+    return (
+        <>
+            <DashKitGridStack
+                config={autoheightConfig}
+                groups={autoheightGroups}
+                editMode
+                noOverlay
+                onDragStop={() => setDragStops((count) => count + 1)}
+                onChange={({config}) => setSavedLayout(config.layout)}
+            />
+            <output data-qa="autoheight-drag-stops">{dragStops}</output>
+            <pre data-qa="autoheight-saved-layout">{JSON.stringify(savedLayout)}</pre>
+        </>
+    );
+};

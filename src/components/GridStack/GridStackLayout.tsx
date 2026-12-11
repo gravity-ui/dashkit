@@ -1603,17 +1603,19 @@ class GridStackCanvas extends React.PureComponent {
     }
     private finishGesture(event: Event, el: GridItemHTMLElement) {
         const active = requireValue(this.active, 'active gesture');
+        const notifyStop = () =>
+            this.callback(
+                active.resize ? this.context.onResizeStop : this.context.onDragStop,
+                event,
+                el,
+            );
         const host = this.hosts.get(active.id);
         if (host?.el.gridstackNode) {
             this.membership(host);
         }
         if (active.cancelled) {
             this.sync();
-            this.callback(
-                active.resize ? this.context.onResizeStop : this.context.onDragStop,
-                event,
-                el,
-            );
+            notifyStop();
             return;
         }
         if (host) {
@@ -1652,35 +1654,41 @@ class GridStackCanvas extends React.PureComponent {
         } catch {
             // A native proposal is rejectable; controlled input still throws before applying it.
             this.sync();
-            this.callback(
-                active.resize ? this.context.onResizeStop : this.context.onDragStop,
-                event,
-                el,
-            );
+            notifyStop();
             return;
         }
-        const changed = !isEqual(active.initialLayout, layout);
+        if (isEqual(active.initialLayout, layout)) {
+            notifyStop();
+            return;
+        }
         const affected = new Set([active.sourceKey]);
         if (host) {
             affected.add(host.key);
         }
-        if (changed && !this.context.temporaryLayout) {
-            // The native engine already applied the gesture; replay only if the grid changed.
-            this.nativeLayout = {rows: layout, affected};
-            const node = host?.el.gridstackNode;
-            if (host && node?.grid instanceof DashKitNativeGrid) {
-                node.grid._writePosAttr(host.el, node);
+        const accepted = this.context.layoutChange(layout, (config) => {
+            // Autoheight can make a widget fit visually while its saved height exceeds the bounds.
+            if (config.layout.some(({h}, index) => h !== layout[index].h)) {
+                try {
+                    this.validateGeometry(config);
+                } catch {
+                    return false;
+                }
             }
+            if (!this.context.temporaryLayout) {
+                // The native engine already applied the gesture; replay only if the grid changed.
+                this.nativeLayout = {rows: layout, affected};
+                const node = host?.el.gridstackNode;
+                if (host && node?.grid instanceof DashKitNativeGrid) {
+                    node.grid._writePosAttr(host.el, node);
+                }
+            }
+            return true;
+        });
+        if (!accepted) {
+            this.sync();
         }
-        if (changed) {
-            this.context.layoutChange(layout);
-        }
-        this.callback(
-            active.resize ? this.context.onResizeStop : this.context.onDragStop,
-            event,
-            el,
-        );
-        if (!changed) {
+        notifyStop();
+        if (!accepted) {
             return;
         }
         affected.forEach((key) => {
