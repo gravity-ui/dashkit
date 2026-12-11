@@ -315,7 +315,9 @@ test.describe('native touchscreen', () => {
                         ? []
                         : [{x: checked(touchRect).x + 30 + dx, y: checked(touchRect).y + 60 + dy}],
             });
-        await touch('touchStart', 0, 0);
+        // GridStack 14 arms a held touch before it starts drag.
+        await touch('touchStart');
+        await page.locator('.ui-draggable-armed').waitFor({state: 'attached'});
         await touch('touchMove', 5, 5);
         for (let count = 1; count <= 8; count++) {
             await touch(
@@ -348,6 +350,19 @@ test.describe('native touchscreen', () => {
             await page.locator('[data-widget-id="a"]').getAttribute('data-widget-instance'),
             touchIdentity,
         );
+        // GridStack 14 reserves a fast swipe for scrolling and arms a held touch.
+        await session.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [
+                {
+                    x: checked(touchRect).x + 30 + touchDelta.x,
+                    y: checked(touchRect).y + 60 + touchDelta.y,
+                },
+            ],
+        });
+        await touch('touchMove');
+        await touch('touchEnd');
+        assert.equal(await page.locator('[data-qa="event-count"]').textContent(), 'Events: 1');
         evidence.push({
             check: 'browser-native touchscreen drag commits unscaled geometry once and retains plugin identity',
             config: touchConfig,

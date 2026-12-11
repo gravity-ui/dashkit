@@ -292,6 +292,7 @@ test.each([
             />
         );
         const view = render(fixture(initial));
+        const hitTest = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
         try {
             const host = requireValue(
                 view.container.querySelector<GridItemHTMLElement>('[data-dashkit-id="a"]'),
@@ -307,6 +308,10 @@ test.each([
             const meta = await Promise.all(requireValue(ref.current, 'DashKit ref').getItemsMeta());
             const sourceRoot = requireValue(host.gridstackNode?.grid?.el, 'source root');
             const targetRoot = requireValue(nextHost.gridstackNode?.grid?.el, 'target root');
+            Object.defineProperty(document, 'elementFromPoint', {
+                configurable: true,
+                value: (x: number) => (x < 600 ? sourceRoot : targetRoot),
+            });
             fireEvent.mouseDown(
                 requireValue(host.querySelector('.grid-stack-item-content'), 'drag surface'),
                 {button: 0, clientX: 10, clientY: 10, buttons: 1},
@@ -314,7 +319,6 @@ test.each([
             fireEvent.mouseMove(document, {clientX: 20, clientY: 20, buttons: 1});
             expect(DDManager.dragElement?.el).toBe(host);
             fireEvent.mouseMove(document, {clientX: 1110, clientY: 20, buttons: 1});
-            fireEvent.mouseEnter(targetRoot, {clientX: 1110, clientY: 20, buttons: 1});
             expect(host.gridstackNode?.grid).toBe(targetRoot.gridstack);
             expect(host.parentElement).toBe(sourceRoot);
             expect(host.gridstackNode?.el).toBe(
@@ -386,6 +390,11 @@ test.each([
                 await Promise.all(requireValue(ref.current, 'DashKit ref').getItemsMeta()),
             ).toEqual(destination === 'remove' ? meta.slice(1) : meta);
         } finally {
+            if (hitTest) {
+                Object.defineProperty(document, 'elementFromPoint', hitTest);
+            } else {
+                Reflect.deleteProperty(document, 'elementFromPoint');
+            }
             view.unmount();
             measure.mockRestore();
             width.mockRestore();

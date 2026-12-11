@@ -4,6 +4,10 @@ import {requireValue} from './invariants';
 import {DDManager, GridStack, Utils} from './runtime';
 import type {DDElementHost, GridItemHTMLElement, GridStackNode, GridStackOptions} from './runtime';
 
+function pointerDropShape({clientX: left, clientY: top}: MouseEvent) {
+    return {left, top, right: left + 1, bottom: top + 1, width: 1, height: 1};
+}
+
 type Transform = {xScale: number; yScale: number; xOffset: number; yOffset: number};
 type NativeDraggable = {
     dragTransform: Transform;
@@ -63,74 +67,15 @@ export class DashKitNativeGrid extends NativeBase {
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
-    private pendingEntry?: AbortController;
     private readonly transformProbes = new Map<HTMLElement, HTMLElement>();
 
     constructor(root: HTMLElement, options: GridStackOptions) {
         super(root, options);
-        const target = (root as DDElementHost).ddElement?.ddDroppable as
-            | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDroppable']> & {
-                  _mouseEnter(event: MouseEvent): void;
-              })
-            | undefined;
-        if (target) {
-            const enter = target._mouseEnter.bind(target);
-            const containsPointer = ({clientX, clientY}: MouseEvent) => {
-                const rect = root.getBoundingClientRect();
-                return (
-                    clientX >= rect.left &&
-                    clientX < rect.right &&
-                    clientY >= rect.top &&
-                    clientY < rect.bottom
-                );
-            };
-            target.disable();
-            target._mouseEnter = (event) => {
-                this.clearPendingEntry();
-                if (containsPointer(event)) {
-                    enter(event);
-                    return;
-                }
-                if (event.type !== 'mouseenter' || !DDManager.dragElement) {
-                    // A synthetic parent enter from a nested leave does not start tracking.
-                    return;
-                }
-
-                // A widget's gutter can receive mouseenter before the pointer reaches the grid.
-                const {ownerDocument} = root;
-                this.pendingEntry = new AbortController();
-                const {signal} = this.pendingEntry;
-                ownerDocument.addEventListener(
-                    'mousemove',
-                    (move) => {
-                        if (!DDManager.dragElement || target.disabled) {
-                            this.clearPendingEntry();
-                        } else if (
-                            containsPointer(move) &&
-                            root.contains(
-                                ownerDocument.elementFromPoint(move.clientX, move.clientY),
-                            )
-                        ) {
-                            this.clearPendingEntry();
-                            enter(move);
-                        }
-                    },
-                    {capture: true, signal},
-                );
-                root.addEventListener('mouseleave', this.clearPendingEntry, {signal});
-                ownerDocument.addEventListener('mouseup', this.clearPendingEntry, {
-                    capture: true,
-                    signal,
-                });
-            };
-            target.enable();
-        }
         document.addEventListener('keydown', this.blockRotation, true);
     }
 
     destroy(removeDOM?: boolean) {
         document.removeEventListener('keydown', this.blockRotation, true);
-        this.clearPendingEntry();
         this.clearTransformProbes();
         return super.destroy(removeDOM);
     }
@@ -213,12 +158,26 @@ export class DashKitNativeGrid extends NativeBase {
         return this;
     }
 
+    prepareDragDrop(el: GridItemHTMLElement, force?: boolean) {
+        super.prepareDragDrop(el, force);
+        const drag = (el as DDElementHost).ddElement?.ddDraggable as
+            | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDraggable']> & {
+                  _dropShape: typeof pointerDropShape;
+              })
+            | undefined;
+        if (drag) {
+            // DashKit chooses drop zones by pointer position, regardless of where the widget was grabbed.
+            drag._dropShape = pointerDropShape;
+        }
+        return this;
+    }
+
     setDragHandles(el: GridItemHTMLElement, selector: string, elements: Element[]) {
         const draggable = (el as DDElementHost).ddElement?.ddDraggable;
         if (!draggable) {
             return;
         }
-        // GridStack 12.6 caches handle targets; preserve native callbacks and React resize portals.
+        // GridStack caches handle targets; preserve native callbacks and React resize portals.
         const native = draggable as typeof draggable & {dragEls: Element[]};
         if (
             native.option.handle === selector &&
@@ -439,11 +398,6 @@ export class DashKitNativeGrid extends NativeBase {
             );
         }
     }
-
-    private clearPendingEntry = () => {
-        this.pendingEntry?.abort();
-        this.pendingEntry = undefined;
-    };
 
     private measureTransform(parent: HTMLElement): Transform {
         let probe = this.transformProbes.get(parent);

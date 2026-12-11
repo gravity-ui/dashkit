@@ -20,7 +20,7 @@ import {
     validateLayout,
 } from './document';
 import {DashKitEngine} from './engine';
-import {getEngineMode, getGridProperties, validateNestedLayout} from './grid-properties';
+import {getGridProperties, getLayoutPolicy, validateNestedLayout} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
 
@@ -50,9 +50,9 @@ export class DashKitGridStack extends DashKitBase {
             const engine = new DashKitEngine({
                 column: props.cols,
                 maxRow: Number.isFinite(props.maxRows) ? props.maxRows : undefined,
-                float: true,
+                mode: 'float',
             });
-            engine.mode = getEngineMode(props);
+            engine.layoutPolicy = getLayoutPolicy(props);
             const entries = widgets.filter((entry) => getGridKey(entry) === key);
             engine.batchUpdate();
             // Group hosts are immovable collision footprints during widget reflow.

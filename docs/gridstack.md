@@ -1,6 +1,6 @@
 # GridStack layout
 
-`DashKitGridStack` uses GridStack 12.6.0 for layout and native dragging and resizing. It shares DashKit's plugin registry, parameter processing, controls, events and readiness callbacks. The existing `DashKit` entry continues to use the legacy layout.
+`DashKitGridStack` uses GridStack 14.1.1 for layout and native dragging and resizing. It shares DashKit's plugin registry, parameter processing, controls, events and readiness callbacks. The existing `DashKit` entry continues to use the legacy layout.
 
 ```tsx
 import {DashKitGridStack} from '@gravity-ui/dashkit/gridstack';
