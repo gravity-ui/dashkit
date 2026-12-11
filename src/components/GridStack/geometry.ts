@@ -223,11 +223,13 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
         const geometry = getGridGeometry(width, gridProperties);
         grids.set(`zone:${id}`, {x: geometry.paddingX, y: geometry.paddingY, geometry});
     });
-    const fitted = getRestoredRootLayouts(
-        {widgets, containers},
-        (key) => rootGrids[getGroupId(key)]?.gridProperties,
-    );
-    const packed = pack ? getPackedPositions(rows, containers, rootGrids, fitted) : undefined;
+    const fitted = pack
+        ? getRestoredRootLayouts(
+              {widgets, containers},
+              (key) => rootGrids[getGroupId(key)]?.gridProperties,
+          )
+        : undefined;
+    const packed = fitted && getPackedPositions(rows, containers, rootGrids, fitted);
     const checkExtent = (
         id: string,
         rect: ReturnType<typeof visibleGeometry>,
@@ -259,7 +261,7 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
                 continue;
             }
             const rect = visibleGeometry(
-                fitted.get(key)?.get(container.id) ?? container,
+                fitted?.get(key)?.get(container.id) ?? container,
                 parent.geometry,
             );
             checkExtent(container.id, rect, parent);
@@ -305,12 +307,16 @@ function projectLayoutRects(config: Config, rootGrids: GridStackRootGrids, pack:
         if (!grid) {
             throw new Error(`DashKitGridStack: missing grid for widget "${entry.i}"`);
         }
-        checkExtent(entry.i, visibleGeometry(entry, grid.geometry), grid);
-        const rect = visibleGeometry(
-            fitted.get(key)?.get(entry.i) ?? packed?.get(entry.i) ?? entry,
-            grid.geometry,
-        );
-        checkExtent(entry.i, rect, grid);
+        const original = visibleGeometry(entry, grid.geometry);
+        checkExtent(entry.i, original, grid);
+        if (!pack) {
+            return;
+        }
+        const position = fitted?.get(key)?.get(entry.i) ?? packed?.get(entry.i);
+        const rect = position ? visibleGeometry(position, grid.geometry) : original;
+        if (position) {
+            checkExtent(entry.i, rect, grid);
+        }
         result[entry.i] = {
             x: grid.x + rect.left,
             y: grid.y + rect.top,
