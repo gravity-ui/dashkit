@@ -63,7 +63,6 @@ type NativeInternals = {
     placeholder: GridItemHTMLElement;
     _extraDragRow?: number;
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement): void;
-    _sortDom(): GridStack;
     _updateContainerHeight(): GridStack;
     _writePosAttr(el: GridItemHTMLElement, node: GridStackNode): GridStack;
     _onStartMoving(
@@ -139,7 +138,38 @@ export class DashKitNativeGrid extends NativeBase {
 
     _sortDom() {
         // In overlap grids, saved item order defines stacking.
-        return this.properties?.().allowOverlap ? this : super._sortDom();
+        if (this.properties?.().allowOverlap) {
+            return this;
+        }
+        for (const {subGrid} of this.engine.nodes) {
+            if (subGrid instanceof DashKitNativeGrid) {
+                subGrid._sortDom();
+            }
+        }
+        if (this.engine.nodes.length < 2) {
+            return this;
+        }
+        this.engine.sortNodes();
+        const root: HTMLElement & {moveBefore?(element: Node, before: Node | null): void} = this.el;
+        const elements = new Set<Element | undefined>(this.engine.nodes.map(({el}) => el));
+        let next = root.firstElementChild;
+        for (const {el} of this.engine.nodes) {
+            if (el?.parentElement !== root) {
+                continue;
+            }
+            // A transferred host can remain in the source DOM after its native node is removed.
+            while (next && !elements.has(next)) {
+                next = next.nextElementSibling;
+            }
+            if (el === next) {
+                next = el.nextElementSibling;
+            } else if (root.moveBefore) {
+                root.moveBefore(el, next);
+            } else {
+                root.insertBefore(el, next);
+            }
+        }
+        return this;
     }
 
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement) {

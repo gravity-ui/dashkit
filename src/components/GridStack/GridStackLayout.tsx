@@ -223,10 +223,11 @@ class GridStackCanvas extends React.PureComponent {
                     const properties = this.getProperties(key);
                     return (
                         (record.containerId
-                            ? record.parent ===
-                              this.resolvedLayout.containers.find(
-                                  ({id}) => id === record.containerId,
-                              )?.parent
+                            ? acknowledged ||
+                              record.parent ===
+                                  this.resolvedLayout.containers.find(
+                                      ({id}) => id === record.containerId,
+                                  )?.parent
                             : this.roots.get(key) === record.wrapper &&
                               record.wrapper.firstElementChild === record.root) &&
                         isEqual(record.properties, properties) &&
@@ -237,6 +238,16 @@ class GridStackCanvas extends React.PureComponent {
                 // Keep the native preview or a gesture already applied to the DOM.
                 this.appliedContext = this.context;
                 if (acknowledged) {
+                    // The native drop already moved the container and its child grids.
+                    for (const {id, parent} of this.resolvedLayout.containers) {
+                        const key = `container:${id}`;
+                        const record = this.grids.get(key);
+                        if (record && record.parent !== parent) {
+                            record.parent = parent;
+                            nativeLayout.affected.add(key);
+                            this.syncDragHandle(id);
+                        }
+                    }
                     this.refreshContainerMinimums(nativeLayout.affected);
                 }
             } else {
