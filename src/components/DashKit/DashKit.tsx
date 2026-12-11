@@ -1,9 +1,9 @@
 import React from 'react';
 
+import isEqual from 'lodash/isEqual';
 import pick from 'lodash/pick';
 
-import {DEFAULT_GROUP, DEFAULT_NAMESPACE} from '../../constants';
-import {getAllConfigItems} from '../../shared';
+import {DEFAULT_GROUP, DEFAULT_NAMESPACE, TEMPORARY_ITEM_ID} from '../../constants';
 import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
 import type {
     AddNewItemOptions,
@@ -13,13 +13,14 @@ import type {
     SetConfigItem,
 } from '../../typings';
 import {UpdateManager, reflowLayout} from '../../utils';
+import {convertEnrichedLayoutToConfigLayout} from '../../utils/enrichLayoutWithDefaults';
 import {DashKitDnDWrapper} from '../DashKitDnDWrapper/DashKitDnDWrapper';
 import DashKitView from '../DashKitView/DashKitView';
 import type GridLayout from '../GridLayout/GridLayout';
-import {getGridKey, hasNestedLayout, validateConfig, validateLayout} from '../GridStack/document';
-import {getGridProperties, validateNestedLayout} from '../GridStack/grid-properties';
+import {requireValue} from '../GridStack/invariants';
 
 import {DashKitBase, _emitSymbol} from './DashKitBase';
+import {flattenConfig, flattenLayout} from './flat-layout';
 import {registerManager} from './registration';
 
 export type {DashKitProps} from './DashKitBase';
@@ -31,45 +32,18 @@ const getReflowProps = (props: ReactGridLayoutProps): GridReflowOptions =>
         pick(props, 'cols', 'maxRows', 'compactType'),
     );
 
-const getReflowGroupsConfig = (
-    groups: DashKitGroup[] = [],
-    containers: ReturnType<typeof validateLayout>['containers'] = [],
-) => {
-    const defaultGridProps = getReflowProps(registerManager.gridLayout);
-
+const getReflowGroupsConfig = (groups: DashKitGroup[] = []) => {
+    const defaultProps = getReflowProps(registerManager.gridLayout);
     return {
-        defaultProps: defaultGridProps,
-        groups: groups.reduce<Record<string, GridReflowOptions>>(
-            (memo, g) => {
-                const groupId = g.id || DEFAULT_GROUP;
-                memo[groupId] = g.gridProperties
-                    ? getReflowProps(g.gridProperties(defaultGridProps))
-                    : defaultGridProps;
-
-                return memo;
-            },
-            Object.fromEntries(
-                containers.map(({id}) => [
-                    id,
-                    getReflowProps(
-                        getGridProperties(
-                            `container:${id}`,
-                            registerManager.gridLayout,
-                            groups,
-                            containers,
-                        ),
-                    ),
-                ]),
-            ),
+        defaultProps,
+        groups: Object.fromEntries(
+            groups.map(({id, gridProperties}) => [
+                id || DEFAULT_GROUP,
+                gridProperties ? getReflowProps(gridProperties(defaultProps)) : defaultProps,
+            ]),
         ),
     };
 };
-
-function validateNestedConfig(config: Config, groups?: DashKitGroup[]) {
-    const document = validateConfig(config, groups);
-    validateNestedLayout(document, registerManager.gridLayout, groups);
-    return document;
-}
 
 export class DashKit extends DashKitBase<GridLayout> {
     static setItem({
@@ -77,7 +51,7 @@ export class DashKit extends DashKitBase<GridLayout> {
         namespace = DEFAULT_NAMESPACE,
         config,
         options = {},
-        groups = [],
+        groups,
     }: {
         item: SetConfigItem;
         namespace?: string;
@@ -85,77 +59,45 @@ export class DashKit extends DashKitBase<GridLayout> {
         options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'>;
         groups?: DashKitGroup[];
     }): Config {
-        const inputLayout = 'layout' in setItem ? setItem.layout : undefined;
-        const nested =
-            hasNestedLayout(config.layout) ||
-            hasNestedLayout(options.updateLayout || []) ||
-            Boolean(inputLayout && (inputLayout.subGrid || inputLayout.containerId !== undefined));
-        const document = nested ? validateNestedConfig(config, groups) : undefined;
+        const flatConfig = flattenConfig(config, groups);
         if (setItem.id) {
-            const result = UpdateManager.editItem({item: setItem, namespace, config, options});
-            if (nested) {
-                validateNestedConfig(result, groups);
-            }
-            return result;
-        } else {
-            const defaults = inputLayout?.subGrid
-                ? {x: 0, y: Infinity, w: Infinity, h: Infinity}
-                : registerManager.getItem(setItem.type).defaultLayout;
-            const layout = {...defaults, ...inputLayout};
-            if (document) {
-                const owner = getGridKey(layout);
-                const properties = getGridProperties(
-                    owner,
-                    registerManager.gridLayout,
-                    groups,
-                    document.containers,
-                );
-                layout.w = Number.isFinite(layout.w) ? layout.w : properties.cols;
-                if (!Number.isFinite(layout.y)) {
-                    layout.y = document.rows
-                        .filter((row) => getGridKey(row) === owner)
-                        .reduce((bottom, row) => Math.max(bottom, row.y + row.h), 0);
-                }
-            }
-            const {id: _id, layout: _layout, ...copyItem} = {...setItem, layout: inputLayout};
-            const result = UpdateManager.addItem({
-                item: copyItem,
-                namespace,
-                config,
-                layout,
-                options: {
-                    ...options,
-                    reflowLayoutOptions: getReflowGroupsConfig(groups, document?.containers),
-                },
-            });
-            if (nested) {
-                validateNestedConfig(result, groups);
-            }
-            return result;
+            return UpdateManager.editItem({item: setItem, namespace, config: flatConfig, options});
         }
+
+        const inputLayout = 'layout' in setItem ? setItem.layout : undefined;
+        if (inputLayout?.subGrid) {
+            throw new Error('DashKit: RGL can only add widgets to a flat layout');
+        }
+        const {id: _id, layout: _layout, ...item} = {...setItem, layout: inputLayout};
+        const layout = {...registerManager.getItem(item.type).defaultLayout, ...inputLayout};
+        const flatLayout = layout.containerId
+            ? requireValue(
+                  flattenLayout([...config.layout, {...layout, i: TEMPORARY_ITEM_ID}], groups).at(
+                      -1,
+                  ),
+                  'flat placement for the new item',
+              )
+            : layout;
+
+        return UpdateManager.addItem({
+            item,
+            namespace,
+            config: flatConfig,
+            layout: flatLayout,
+            options: {
+                ...options,
+                updateLayout: options.updateLayout && flattenLayout(options.updateLayout, groups),
+                reflowLayoutOptions: getReflowGroupsConfig(groups),
+            },
+        });
     }
 
-    static removeItem({
-        id,
-        config,
-        itemsStateAndParams,
-    }: {
+    static removeItem(options: {
         id: string;
         config: Config;
         itemsStateAndParams: ItemsStateAndParams;
-    }): {config: Config; itemsStateAndParams: ItemsStateAndParams} {
-        if (hasNestedLayout(config.layout)) {
-            validateConfig(config);
-            if (config.layout.some(({containerId}) => containerId === id)) {
-                throw new Error(
-                    `DashKit: move or remove children before removing container "${id}"`,
-                );
-            }
-            if (!getAllConfigItems(config).some((item) => item.id === id)) {
-                throw new Error(`DashKit: unknown item "${id}"`);
-            }
-        }
-        return UpdateManager.removeItem({id, config, itemsStateAndParams});
+    }) {
+        return UpdateManager.removeItem(options);
     }
 
     static reflowLayout({
@@ -168,38 +110,57 @@ export class DashKit extends DashKitBase<GridLayout> {
         groups?: DashKitGroup[];
     }) {
         const rows = newLayoutItem ? [...layout, newLayoutItem] : layout;
-        const nested = hasNestedLayout(rows);
-        const document = nested ? validateLayout(rows, groups) : undefined;
-        const result = reflowLayout({
-            newLayoutItem,
-            layout,
-            reflowLayoutOptions: getReflowGroupsConfig(groups, document?.containers),
-        });
-        if (nested) {
-            validateNestedLayout(
-                validateLayout(result, groups),
-                registerManager.gridLayout,
-                groups,
-            );
+        const flat = flattenLayout(rows, groups);
+        const reflowLayoutOptions = getReflowGroupsConfig(groups);
+        if (flat === rows) {
+            return reflowLayout({newLayoutItem, layout, reflowLayoutOptions});
         }
-        return result;
+        const added = newLayoutItem && flat.find(({i}) => i === newLayoutItem.i);
+        return reflowLayout({
+            newLayoutItem: added,
+            layout: added ? flat.filter(({i}) => i !== added.i) : flat,
+            reflowLayoutOptions,
+        });
     }
 
+    private flatProjection?: {
+        source: Config;
+        groups?: DashKitGroup[];
+        defaults: ReactGridLayoutProps;
+        value: Config;
+    };
+
     render() {
-        const nested = hasNestedLayout(this.props.config.layout);
-        if (nested) {
-            validateNestedConfig(this.props.config, this.props.groups);
-        }
+        const {config, groups, onChange} = this.props;
+        const defaults = registerManager.gridLayout;
+        const previous = this.flatProjection;
+        const flat =
+            previous?.source === config &&
+            previous.groups === groups &&
+            previous.defaults === defaults
+                ? previous.value
+                : flattenConfig(config, groups);
+        this.flatProjection = {source: config, groups, defaults, value: flat};
+        const handleFlatChange: typeof onChange = (event) => {
+            const edited = {
+                ...event.config,
+                layout: convertEnrichedLayoutToConfigLayout(event.config.layout),
+            };
+            const baseline = {...flat, layout: convertEnrichedLayoutToConfigLayout(flat.layout)};
+            onChange(isEqual(edited, baseline) ? {...event, config} : event);
+        };
         const content = (
             <DashKitView
                 registerManager={registerManager}
                 ref={this.metaRef}
                 {...this.props}
+                config={flat}
+                onChange={flat === config ? onChange : handleFlatChange}
                 emitDashKitEvent={this[_emitSymbol]}
             />
         );
 
-        if (!this.context && (this.props.groups || nested)) {
+        if (!this.context && groups) {
             return <DashKitDnDWrapper>{content}</DashKitDnDWrapper>;
         }
 

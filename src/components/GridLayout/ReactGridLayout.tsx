@@ -1,6 +1,5 @@
 import React from 'react';
 
-import isFunction from 'lodash/isFunction';
 import {flushSync} from 'react-dom';
 import type {Layout as RGLLayout} from 'react-grid-layout';
 // @ts-expect-error - utils is not exported in type definitions
@@ -378,9 +377,6 @@ class DragOverLayout extends ReactGridLayout {
     };
 
     extendedOnDragOver = (e: MouseEvent): false | void => {
-        if (!this.handlesGridEvent(e)) {
-            return false;
-        }
         this.props.onBeforeDragOver?.();
         return this.parentOnDragOver(e);
     };
@@ -411,7 +407,6 @@ class DragOverLayout extends ReactGridLayout {
     mouseMoveHandler = (e: MouseEvent): void => {
         if (
             this.isSharedDragTarget() &&
-            this.handlesGridEvent(e) &&
             this.props.group !== this.props.dragStateRef?.current.sourceGroup
         ) {
             if (!(e as MouseEvent & {nativeEvent?: MouseEvent}).nativeEvent) {
@@ -431,7 +426,7 @@ class DragOverLayout extends ReactGridLayout {
     };
 
     mouseUpHandler = (e: MouseEvent): void => {
-        if (this.isSharedDragTarget() && this.handlesGridEvent(e)) {
+        if (this.isSharedDragTarget()) {
             e.preventDefault();
             const {droppingItem} = this.props;
             const {layout} = this.state;
@@ -572,13 +567,6 @@ class DragOverLayout extends ReactGridLayout {
         }
 
         target?.dispatchEvent(new MouseEvent('mousemove', position));
-    }
-    private handlesGridEvent({target}: MouseEvent) {
-        const grid =
-            target && 'closest' in target && isFunction(target.closest)
-                ? target.closest('.react-grid-layout')
-                : undefined;
-        return !grid || grid === this.getInnerElement();
     }
 }
 

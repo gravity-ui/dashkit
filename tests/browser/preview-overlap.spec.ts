@@ -264,46 +264,88 @@ for (const {legacy, nested, initialCompactType} of [
     });
 }
 
+// Critical: yes. Rolling back must keep nested widgets accessible without overwriting the saved layout on open.
+test('[legacy] rollback puts nested widgets in one grid and saves a flat layout on drag', async ({
+    page,
+}) => {
+    await page.goto(
+        fixtureUrl('tests-gridstack--preview-overlap', {
+            legacy: true,
+            nested: true,
+            copiedSize: true,
+        }),
+    );
+    const canvas = page.locator('[data-dashkit-engine="legacy"]');
+    const grid = canvas.locator('.react-grid-layout');
+    const first = grid.locator('[data-contract-widget="a"]');
+    const second = grid.locator('[data-contract-widget="b"]');
+    const saved = async (): Promise<Config> =>
+        JSON.parse(checked(await page.locator('[data-qa="preview-overlap-config"]').textContent()));
+
+    await expect(grid).toHaveCount(1);
+    await expect(first).toBeVisible();
+    await expect(second).toBeVisible();
+    const a = checked(await first.boundingBox());
+    const b = checked(await second.boundingBox());
+    expect(a.x).toBeCloseTo(b.x);
+    expect(a.width).toBeCloseTo(checked(await grid.boundingBox()).width);
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+    expect((await saved()).layout).toContainEqual(
+        expect.objectContaining({i: 'a', containerId: 'box'}),
+    );
+
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + b.height * 2, {steps: 8});
+    await page.mouse.up();
+    await expect
+        .poll(async () => (await saved()).layout)
+        .toEqual([
+            expect.objectContaining({i: 'a', x: 0, y: 0, w: 12}),
+            expect.objectContaining({i: 'b', x: 0, y: 3, w: 12}),
+        ]);
+    expect((await saved()).layout.every(({containerId, subGrid}) => !containerId && !subGrid)).toBe(
+        true,
+    );
+});
+
 // Critical: yes. Pasting into a differently sized subgrid must preserve the copied size,
 // or a small copy can fill the group and displace saved widgets.
-for (const engine of ['legacy', 'gridstack']) {
-    test(`[${engine}] palette paste converts root dimensions to destination group cells`, async ({
-        page,
-    }) => {
-        const saved = async (): Promise<Config> =>
-            JSON.parse(
-                checked(await page.locator('[data-qa="preview-overlap-config"]').textContent()),
-            );
-        await page.goto(
-            fixtureUrl('tests-gridstack--preview-overlap', {
-                legacy: engine === 'legacy',
-                nested: true,
-                copiedSize: true,
-            }),
-        );
-        const canvas = page.locator(`[data-dashkit-engine="${engine}"]`);
-        const original = canvas.locator('[data-contract-widget="a"]');
-        await expect(original).toBeVisible();
-        const before = await saved();
-        const target = canvas
-            .locator('.react-grid-layout')
-            .filter({has: page.locator('[data-contract-widget="a"]')})
-            .last();
-        await dropPalette(page, page.getByRole('button', {name: '+ Paste', exact: true}), target, {
-            x: 140,
-            y: 155,
-        });
-        await expect(page.locator('[data-qa="preview-overlap-drops"]')).toHaveText('1');
-        const copy = canvas.locator('[data-contract-widget="added"]');
-        await expect(copy).toBeVisible();
-        const after = await saved();
-        const added = checked(after.layout.find(({i}) => i === 'added'));
-        expect(added).toMatchObject({containerId: 'box', w: 4, h: 2});
-        expect(after.items.slice(0, -1)).toEqual(before.items);
-        expect(after.layout.filter(({i}) => i !== added.i)).toEqual(before.layout);
-        const {width, height} = checked(await original.boundingBox());
-        const copied = checked(await copy.boundingBox());
-        expect(copied.width).toBeCloseTo(width);
-        expect(copied.height).toBeCloseTo(height);
+test('[gridstack] palette paste converts root dimensions to destination group cells', async ({
+    page,
+}) => {
+    const saved = async (): Promise<Config> =>
+        JSON.parse(checked(await page.locator('[data-qa="preview-overlap-config"]').textContent()));
+    await page.goto(
+        fixtureUrl('tests-gridstack--preview-overlap', {
+            nested: true,
+            copiedSize: true,
+        }),
+    );
+    const canvas = page.locator('[data-dashkit-engine="gridstack"]');
+    const original = canvas.locator('[data-contract-widget="a"]');
+    await expect(original).toBeVisible();
+    const before = await saved();
+    const target = canvas
+        .locator('.react-grid-layout')
+        .filter({has: page.locator('[data-contract-widget="a"]')})
+        .last();
+    await dropPalette(page, page.getByRole('button', {name: '+ Paste', exact: true}), target, {
+        x: 140,
+        y: 155,
     });
-}
+    await expect(page.locator('[data-qa="preview-overlap-drops"]')).toHaveText('1');
+    const copy = canvas.locator('[data-contract-widget="added"]');
+    await expect(copy).toBeVisible();
+    const after = await saved();
+    const added = checked(after.layout.find(({i}) => i === 'added'));
+    expect(added).toMatchObject({containerId: 'box', w: 4, h: 2});
+    expect(after.items.slice(0, -1)).toEqual(before.items);
+    expect(after.layout.filter(({i}) => i !== added.i)).toEqual(before.layout);
+    const {width, height} = checked(await original.boundingBox());
+    const copied = checked(await copy.boundingBox());
+    expect(copied.width).toBeCloseTo(width);
+    expect(copied.height).toBeCloseTo(height);
+});
