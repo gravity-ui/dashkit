@@ -6,8 +6,8 @@ import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashK
 import {DashKitGridStack} from '../../../src/components/GridStack/DashKitGridStack';
 import type {Config} from '../../../src/shared';
 import type {CompactType, DashKitGroup} from '../../../src/typings';
-import {withGroupRows} from '../group-fixture';
-import type {GroupRow} from '../group-fixture';
+import {withContainerRows} from '../container-fixture';
+import type {ContainerRow} from '../container-fixture';
 
 const type = 'preview-overlap-contract';
 DashKitGridStack.reloadPlugins({
@@ -35,7 +35,7 @@ export function PreviewOverlap({
 }) {
     const Component = legacy ? DashKit : DashKitGridStack;
     const grid = {cols: 12, rowHeight: 40, compactType, allowOverlap, maxRows: 10};
-    const container: GroupRow = {
+    const container: ContainerRow = {
         i: 'box',
         x: 0,
         y: 0,
@@ -46,9 +46,9 @@ export function PreviewOverlap({
             gap: [0, 0],
             grid: {...grid, rowHeight: copiedSize ? 20 : grid.rowHeight},
         },
-    } satisfies GroupRow;
+    } satisfies ContainerRow;
     const [config, setConfig] = React.useState<Config>(
-        withGroupRows(
+        withContainerRows(
             {
                 salt: 'preview-overlap',
                 counter: 1,

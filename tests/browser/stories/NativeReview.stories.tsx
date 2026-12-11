@@ -6,8 +6,8 @@ import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashK
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup} from '../../../src/typings';
-import {withGroupRows} from '../group-fixture';
-import type {GroupRow} from '../group-fixture';
+import {withContainerRows} from '../container-fixture';
+import type {ContainerRow} from '../container-fixture';
 
 const type = 'native-review-widget';
 DashKitGridStack.reloadPlugins({
@@ -52,7 +52,7 @@ function NativeReview({mode}: {mode: Mode}) {
             Object.assign(b, {w: 1, h: 1, containerId: 'twig'});
         }
 
-        return withGroupRows(
+        return withContainerRows(
             {
                 salt: 'native-review',
                 counter: 1,
@@ -79,7 +79,7 @@ function NativeReview({mode}: {mode: Mode}) {
                                   compactType: null,
                               },
                           },
-                      } satisfies GroupRow,
+                      } satisfies ContainerRow,
                       ...(mode === 'subtree'
                           ? [
                                 {
@@ -94,7 +94,7 @@ function NativeReview({mode}: {mode: Mode}) {
                                         gap: [0, 0],
                                         grid: {cols: 4, rowHeight: 20, compactType: null},
                                     },
-                                } satisfies GroupRow,
+                                } satisfies ContainerRow,
                                 {
                                     i: 'twig',
                                     parent: 'left',
@@ -108,7 +108,7 @@ function NativeReview({mode}: {mode: Mode}) {
                                         gap: [0, 0],
                                         grid: {cols: 2, rowHeight: 20, compactType: null},
                                     },
-                                } satisfies GroupRow,
+                                } satisfies ContainerRow,
                             ]
                           : []),
                   ]

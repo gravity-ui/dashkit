@@ -1683,7 +1683,7 @@ describe.each([
                 layout,
             };
             if (nested) {
-                original.items.push({id: 'box', type: 'group', namespace: 'default', data: {}});
+                original.items.push({id: 'box', type: 'container', namespace: 'default', data: {}});
                 original.layout.push({
                     i: 'box',
                     x: 0,

@@ -39,10 +39,10 @@ export function validateConfig(config: Config, groups?: DashKitGroup[]) {
     const document = validateLayout(config.layout, groups);
 
     const widgetIds = new Set(items.map(({id}) => id));
-    const groupIds = new Set(config.items.map(({id}) => id));
+    const configItemIds = new Set(config.items.map(({id}) => id));
 
     for (const entry of config.layout) {
-        if (!(entry.subGrid ? groupIds : widgetIds).has(entry.i)) {
+        if (!(entry.subGrid ? configItemIds : widgetIds).has(entry.i)) {
             fail(`unknown layout item "${entry.i}"`);
         }
     }

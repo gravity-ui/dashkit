@@ -312,8 +312,8 @@ test('[legacy] rollback puts nested widgets in one grid and saves a flat layout 
 });
 
 // Critical: yes. Pasting into a differently sized subgrid must preserve the copied size,
-// or a small copy can fill the group and displace saved widgets.
-test('[gridstack] palette paste converts root dimensions to destination group cells', async ({
+// or a small copy can fill the container and displace saved widgets.
+test('[gridstack] palette paste converts root dimensions to destination container cells', async ({
     page,
 }) => {
     const saved = async (): Promise<Config> =>

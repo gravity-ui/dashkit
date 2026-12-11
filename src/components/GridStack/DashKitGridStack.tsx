@@ -55,7 +55,7 @@ export class DashKitGridStack extends DashKitBase {
             engine.layoutPolicy = getLayoutPolicy(props);
             const entries = widgets.filter((entry) => getGridKey(entry) === key);
             engine.batchUpdate();
-            // Group hosts are immovable collision footprints during widget reflow.
+            // Container hosts are immovable collision footprints during widget reflow.
             containers
                 .filter((entry) => getGridKey(entry) === key)
                 .forEach(({id, x, y, w, h}) => engine.addNode({id, x, y, w, h, locked: true}));

@@ -6,8 +6,8 @@ import React from 'react';
 
 import {act, render} from '@testing-library/react';
 
-import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {containerRows, withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import {TEMPORARY_ITEM_ID} from '../../../constants/common';
 import {DashKitContext, DashKitDnDContext, DashkitOverlayControlsContext} from '../../../context';
 import type {DashKitContextValue, OverlayControlsContextValue} from '../../../context';
@@ -411,25 +411,25 @@ describe.each([
     });
 });
 
-// Critical: yes. Apply must render saved group geometry under supported StrictMode roots.
-describe('GridStack StrictMode controlled groups', () => {
+// Critical: yes. Apply must render saved container geometry under supported StrictMode roots.
+describe('GridStack StrictMode controlled containers', () => {
     const Component = withContext(ContextCapture, gridStackLayoutAdapter);
-    const subGrid: GroupRow['subGrid'] = {
+    const subGrid: ContainerRow['subGrid'] = {
         padding: [0, 0, 0, 0],
         gap: [0, 0],
         grid: {cols: 4, rowHeight: 10, compactType: null},
     };
-    const groups: GroupRow[] = [
+    const containers: ContainerRow[] = [
         {i: 'box', x: 0, y: 0, w: 4, h: 4, subGrid},
         {i: 'inside', containerId: 'box', x: 0, y: 0, w: 4, h: 4, subGrid},
     ];
     const flat = createConfig(0);
-    const config = withGroupRows(
+    const config = withContainerRows(
         {...flat, layout: [{...flat.layout[0], containerId: 'inside'}]},
-        groups,
+        containers,
     );
 
-    it('retains a group removal before the next acknowledgment', () => {
+    it('retains a container removal before the next acknowledgment', () => {
         const onChange = jest.fn();
         const props = createProps({config, emitDashKitEvent: jest.fn(), onChange});
         const view = render(<Component {...props} />);
@@ -470,23 +470,23 @@ describe('GridStack StrictMode controlled groups', () => {
         );
 
         expect(currentContext().config.layout).toEqual(external.layout);
-        expect(groupRows(currentContext().layout)).toEqual(groupRows(external.layout));
+        expect(containerRows(currentContext().layout)).toEqual(containerRows(external.layout));
         expect(currentContext().externalLayoutRevision).toBe(1);
         expect(onChange).not.toHaveBeenCalled();
         act(() =>
             currentContext().layoutChange([
                 {...config.layout[0], x: 1},
-                ...groupRows(external.layout),
+                ...containerRows(external.layout),
             ]),
         );
         const saved: Config = onChange.mock.calls[0][0].config;
-        expect(groupRows(saved.layout)).toEqual(groupRows(external.layout));
+        expect(containerRows(saved.layout)).toEqual(containerRows(external.layout));
         view.rerender(
             <React.StrictMode>
                 <Component {...props} config={saved} />
             </React.StrictMode>,
         );
-        expect(groupRows(currentContext().layout)).toEqual(groupRows(saved.layout));
+        expect(containerRows(currentContext().layout)).toEqual(containerRows(saved.layout));
         expect(currentContext().layout[0].x).toBe(1);
         expect(currentContext().externalLayoutRevision).toBe(1);
         view.unmount();
@@ -540,19 +540,19 @@ describe('GridStack StrictMode controlled groups', () => {
         layoutEffectAction = (context) => {
             layoutEffectAction = undefined;
             observedLayout = context.layout;
-            context.layoutChange([{...config.layout[0], x: 1}, ...groupRows(external.layout)]);
+            context.layoutChange([{...config.layout[0], x: 1}, ...containerRows(external.layout)]);
             // Reusing the original array is still a newer committed edit.
-            context.layoutChange([{...config.layout[0], x: 2}, ...groups]);
+            context.layoutChange([{...config.layout[0], x: 2}, ...containers]);
         };
 
         view.rerender(fixture(external));
-        expect(groupRows(observedLayout)).toEqual(groupRows(external.layout));
-        expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(
-            groupRows(external.layout),
+        expect(containerRows(observedLayout)).toEqual(containerRows(external.layout));
+        expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+            containerRows(external.layout),
         );
         act(() => currentContext().onItemStateAndParamsChange('item1', {state: {clicked: true}}));
         expect(onChange.mock.calls[2][0].config).toMatchObject({
-            layout: [{...config.layout[0], x: 2}, ...groups],
+            layout: [{...config.layout[0], x: 2}, ...containers],
         });
         view.unmount();
     });
@@ -588,8 +588,8 @@ describe('GridStack StrictMode controlled groups', () => {
                     h: 2,
                 }),
             );
-            expect(groupRows(currentContext().temporaryLayout?.data ?? [])).toEqual(
-                groupRows(pendingLayout),
+            expect(containerRows(currentContext().temporaryLayout?.data ?? [])).toEqual(
+                containerRows(pendingLayout),
             );
             expect(currentContext().config.layout).toEqual(config.layout);
             expect(props.onChange).not.toHaveBeenCalled();
@@ -611,8 +611,8 @@ describe('GridStack StrictMode controlled groups', () => {
             }
             act(() => drop.commit());
             expect(currentContext().temporaryLayout).toBeNull();
-            expect(groupRows(currentContext().layout)).toEqual(
-                groupRows(action === 'apply' ? pendingLayout : config.layout),
+            expect(containerRows(currentContext().layout)).toEqual(
+                containerRows(action === 'apply' ? pendingLayout : config.layout),
             );
             expect(props.onChange).not.toHaveBeenCalled();
             view.unmount();

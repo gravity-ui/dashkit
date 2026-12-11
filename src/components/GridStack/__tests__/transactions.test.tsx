@@ -6,8 +6,8 @@ import React from 'react';
 import {ThemeProvider} from '@gravity-ui/uikit';
 import {act, fireEvent, render, within} from '@testing-library/react';
 
-import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {containerRows, withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import {DEFAULT_GROUP} from '../../../constants';
 import type {Config} from '../../../shared';
 import type {DashKitGroup, PluginWidgetProps, ReactGridLayoutProps} from '../../../typings';
@@ -20,7 +20,7 @@ import {DDManager, GridStack} from '../runtime';
 import type {GridItemHTMLElement} from '../runtime';
 
 const type = 'gridstack-mounted-contract';
-const box: GroupRow = {
+const box: ContainerRow = {
     i: 'box',
     x: 0,
     y: 0,
@@ -31,8 +31,8 @@ const box: GroupRow = {
         gap: [8, 6],
         grid: {cols: 12, rowHeight: 18, compactType: null},
     },
-} satisfies GroupRow;
-const config: Config = withGroupRows(
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
     {
         salt: 'test',
         counter: 1,
@@ -99,7 +99,7 @@ test.each([1, 2])(
             defaultLayout: {w: 6, h: 2, minW: 1},
             renderer: (props, ref) => <Plugin {...props} ref={ref} />,
         });
-        const nested: Config = withGroupRows(
+        const nested: Config = withContainerRows(
             {
                 ...config,
                 items: Array.from({length: count}, (_, index) => ({
@@ -128,7 +128,7 @@ test.each([1, 2])(
                         gap: [0, 0],
                         grid: {cols: 6, rowHeight: 20, compactType: 'horizontal-nowrap'},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const before = JSON.stringify(nested);
@@ -198,8 +198,8 @@ test.each([1, 2])(
                     row.subGrid && !row.containerId ? {...row, parent: 'right'} : row,
                 ),
             );
-            expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(
-                groupRows(nested.layout)?.map((row) =>
+            expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+                containerRows(nested.layout)?.map((row) =>
                     row.containerId ? row : {...row, parent: 'right'},
                 ),
             );
@@ -245,7 +245,7 @@ test.each([
                     parseFloat(this.style.height) || (node?.h || 20) * 20,
                 );
             });
-        const initial: Config = withGroupRows({
+        const initial: Config = withContainerRows({
             ...config,
             items: [config.items[0], {...config.items[0], id: 'b'}],
             layout: [
@@ -468,7 +468,7 @@ test.each(['width', 'height'] as const)(
             maxH: axis === 'height' ? 3 : 5,
         };
         const valid = {...invalid, i: 'b', x: 5, minW: 1, maxW: 5, minH: 1, maxH: 5};
-        const document: Config = withGroupRows(
+        const document: Config = withContainerRows(
             {
                 ...config,
                 items: [config.items[0], {...config.items[0], id: 'b'}],
@@ -487,7 +487,7 @@ test.each(['width', 'height'] as const)(
                         gap: [0, 0],
                         grid: {cols: 32, rowHeight: 20, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const view = render(
@@ -572,7 +572,7 @@ test.each([
         });
         const onDrop = jest.fn();
         const onChange = jest.fn();
-        const document: Config = withGroupRows({...config, items: [], layout: []}, [
+        const document: Config = withContainerRows({...config, items: [], layout: []}, [
             {
                 ...box,
                 w: 30,
@@ -582,12 +582,12 @@ test.each([
                     gap: [0, 0],
                     grid: {cols: 12, rowHeight: 25, compactType: null},
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ]);
         const before = JSON.stringify(document);
         expect(() =>
             DashKitGridStack.setItem({
-                config: withGroupRows({...document}, []),
+                config: withContainerRows({...document}, []),
                 item: {type: paletteType, data: {}},
             }),
         ).not.toThrow();
@@ -688,7 +688,7 @@ test.each([
             item: {type: validType, data: {}, layout: drop.itemLayout},
         });
         expect(saved.layout).toEqual([
-            ...groupRows(document.layout),
+            ...containerRows(document.layout),
             expect.objectContaining({containerId: 'box', ...size}),
         ]);
         act(() => drop.commit());
@@ -755,7 +755,7 @@ test.each([
             maxH: axis === 'height' ? 1 : 10,
         };
         const valid = {...invalid, i: 'b', x: 10, w: 10, h: 10, maxW: 10, maxH: 10};
-        const document: Config = withGroupRows(
+        const document: Config = withContainerRows(
             {
                 ...config,
                 items: [config.items[0], {...config.items[0], id: 'b'}],
@@ -844,7 +844,7 @@ test.each(['width', 'height'] as const)(
                 }),
             },
         ];
-        const nested: Config = withGroupRows(
+        const nested: Config = withContainerRows(
             {
                 ...config,
                 layout: [
@@ -869,7 +869,7 @@ test.each(['width', 'height'] as const)(
                         gap: [0, 0],
                         grid: {cols: 6, rowHeight: 100, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const before = JSON.stringify(nested);
@@ -924,10 +924,10 @@ test('native bounded droppable accepts fitting container units and rejects an ov
             padding: [0, 0, 0, 0],
             grid: {...box.subGrid.grid, maxRows: 10},
         },
-    } satisfies GroupRow;
-    const small = {...target, i: 'small', x: 0, w: 80, h: 80} satisfies GroupRow;
-    const large = {...small, i: 'large', y: 100, w: 300, h: 200} satisfies GroupRow;
-    const document = withGroupRows({...config, items: [], layout: []}, [target, small, large]);
+    } satisfies ContainerRow;
+    const small = {...target, i: 'small', x: 0, w: 80, h: 80} satisfies ContainerRow;
+    const large = {...small, i: 'large', y: 100, w: 300, h: 200} satisfies ContainerRow;
+    const document = withContainerRows({...config, items: [], layout: []}, [target, small, large]);
     const view = render(
         <DashKitGridStack
             config={document}
@@ -970,14 +970,14 @@ test.each(['initial', 'controlled'] as const)(
     'impossible %s container spacing is rejected before native update or change callback',
     (phase) => {
         const onChange = jest.fn();
-        const invalid = withGroupRows({...config}, [
+        const invalid = withContainerRows({...config}, [
             {
                 ...box,
                 subGrid: {
                     ...box.subGrid,
                     padding: [1000, 0, 1000, 0],
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ]);
         const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         if (phase === 'initial') {
@@ -1009,7 +1009,7 @@ test.each(['initial', 'controlled'] as const)(
 test('native final proposal validation rejects overflow before emitting and retains the next edit', async () => {
     const nested = {
         ...config,
-        layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
     };
     const onChange = jest.fn();
     const onResizeStop = jest.fn();
@@ -1061,7 +1061,7 @@ test('native final proposal validation rejects overflow before emitting and reta
 test.each([undefined, 'caller-preview-id'])(
     'palette root remount cancels active preview and retains a pending drop with ID %s until commit',
     (droppingId) => {
-        const flat: Config = withGroupRows({...config});
+        const flat: Config = withContainerRows({...config});
         const groups: DashKitGroup[] = [
             {
                 gridProperties: () => ({
@@ -1203,7 +1203,7 @@ test.each([
 ] as const)(
     'palette collision followed by %s restores neighbors before a later saved gesture',
     async (cancellation) => {
-        const flat: Config = withGroupRows({
+        const flat: Config = withContainerRows({
             ...config,
             items: [config.items[0], {...config.items[0], id: 'b'}],
             layout: [
@@ -1406,7 +1406,7 @@ test.each([2, 20])(
                 }),
             },
         ];
-        const nested: Config = withGroupRows(
+        const nested: Config = withContainerRows(
             {
                 ...config,
                 items: ['root', 'child'].map((id) => ({...config.items[0], id, data: {text: id}})),
@@ -1427,7 +1427,7 @@ test.each([2, 20])(
                         gap: [0, 0],
                         grid: {cols: 24, rowHeight: 20, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const before = JSON.stringify(nested);
@@ -1462,8 +1462,8 @@ test.each([2, 20])(
                 {...nested.layout[0], w: expected},
                 ...nested.layout.slice(1),
             ]);
-            expect(groupRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual(
-                groupRows(nested.layout),
+            expect(containerRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual(
+                containerRows(nested.layout),
             );
             expect(host.querySelector('[data-identity]')).toBe(plugin);
         }
@@ -1480,7 +1480,7 @@ function paletteTransaction({
     height = 400,
     noOverlay = true,
 } = {}) {
-    const flat: Config = withGroupRows({
+    const flat: Config = withContainerRows({
         ...config,
         items: [config.items[0], {...config.items[0], id: 'b'}],
         layout: [

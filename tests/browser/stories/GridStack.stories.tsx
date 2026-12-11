@@ -11,8 +11,8 @@ import {requireValue} from '../../../src/components/GridStack/invariants';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps, ReactGridLayoutProps} from '../../../src/typings';
-import type {GroupRow} from '../group-fixture';
-import {groupRows, withGroupRows} from '../group-fixture';
+import type {ContainerRow} from '../container-fixture';
+import {containerRows, withContainerRows} from '../container-fixture';
 
 import {PaletteDocument as PaletteDocumentFixture} from './PaletteDocument';
 import {PreviewOverlap as PreviewOverlapFixture} from './PreviewOverlap';
@@ -139,7 +139,7 @@ function Contract({
             };
         }
         if (mode === 'nowrap' && nested && zones) {
-            return withGroupRows(
+            return withContainerRows(
                 {
                     ...initial,
                     items: [...initial.items, {...initial.items[0], id: 'c'}],
@@ -182,7 +182,7 @@ function Contract({
             };
         }
         if (nested) {
-            return withGroupRows({...initial}, [
+            return withContainerRows({...initial}, [
                 {
                     i: 'panel',
                     x: 340,
@@ -194,7 +194,7 @@ function Contract({
                         gap: [8, 6],
                         grid: {cols: 12, rowHeight: 18, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ]);
         }
         if (zones) {
@@ -672,7 +672,7 @@ function PortalZone({explicit = false, fixed = false}: {explicit?: boolean; fixe
             {i: 'b', containerId: 'panel', x: 0, y: 0, w: 6, h: 2, minW: 1, minH: 1},
         ];
 
-        return withGroupRows(
+        return withContainerRows(
             {
                 ...initial,
                 layout,
@@ -690,7 +690,7 @@ function PortalZone({explicit = false, fixed = false}: {explicit?: boolean; fixe
                         gap: [4, 2],
                         grid: {cols: 12, rowHeight: 18, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
     }, [parent]);
@@ -759,7 +759,7 @@ export const PortalFlexZones: StoryFn = () => (
 
 export const BoundedSubtrees: StoryFn = () => {
     const [config, setConfig] = React.useState<Config>(
-        withGroupRows(
+        withContainerRows(
             {
                 ...initial,
                 items: initial.items.map((item) => ({...item, type: 'gridstack-budget-widget'})),
@@ -789,7 +789,7 @@ export const BoundedSubtrees: StoryFn = () => {
                         gap: [0, 0],
                         grid: {cols: 12, rowHeight: 18, compactType: null, maxRows: 10},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
                 {
                     i: 'small',
                     parent: 'left',
@@ -802,7 +802,7 @@ export const BoundedSubtrees: StoryFn = () => {
                         gap: [4, 2],
                         grid: {cols: 12, rowHeight: 18, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
                 {
                     i: 'twig',
                     parent: 'left',
@@ -816,7 +816,7 @@ export const BoundedSubtrees: StoryFn = () => {
                         gap: [0, 0],
                         grid: {cols: 6, rowHeight: 10, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
                 {
                     i: 'large',
                     parent: 'left',
@@ -829,7 +829,7 @@ export const BoundedSubtrees: StoryFn = () => {
                         gap: [0, 0],
                         grid: {cols: 12, rowHeight: 18, compactType: null},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         ),
     );
@@ -1005,7 +1005,7 @@ export const LegacyScaleContinuation: StoryFn = () => <Contract legacy />;
 
 export const NestedBounds: StoryFn = () => {
     const [config, setConfig] = React.useState<Config>(
-        withGroupRows(
+        withContainerRows(
             {
                 ...initial,
                 items: [{...initial.items[1], type: 'gridstack-budget-widget'}],
@@ -1023,7 +1023,7 @@ export const NestedBounds: StoryFn = () => {
                         gap: [8, 6],
                         grid: {cols: 12, rowHeight: 18, compactType: null, allowOverlap: true},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         ),
     );
@@ -1059,9 +1059,12 @@ export const NestedBounds: StoryFn = () => {
                         key={maxRows}
                         onClick={() =>
                             setConfig((value) =>
-                                withGroupRows(
+                                withContainerRows(
                                     {...value},
-                                    requireValue(groupRows(value.layout), 'saved containers').map(
+                                    requireValue(
+                                        containerRows(value.layout),
+                                        'saved containers',
+                                    ).map(
                                         (container) =>
                                             ({
                                                 ...container,
@@ -1069,7 +1072,7 @@ export const NestedBounds: StoryFn = () => {
                                                     ...container.subGrid,
                                                     grid: {...container.subGrid.grid, maxRows},
                                                 },
-                                            }) satisfies GroupRow,
+                                            }) satisfies ContainerRow,
                                     ),
                                 ),
                             )
@@ -1090,7 +1093,7 @@ export const NestedBounds: StoryFn = () => {
                                     w: 3.5,
                                     h: 8,
                                 },
-                                ...groupRows(value.layout),
+                                ...containerRows(value.layout),
                             ],
                         }))
                     }
@@ -1102,14 +1105,15 @@ export const NestedBounds: StoryFn = () => {
                         key={height}
                         onClick={() =>
                             setConfig((value) =>
-                                withGroupRows(
+                                withContainerRows(
                                     {...value, items: [], layout: []},
-                                    requireValue(groupRows(value.layout), 'saved containers').map(
-                                        (container) => ({
-                                            ...container,
-                                            h: 36 + height,
-                                        }),
-                                    ),
+                                    requireValue(
+                                        containerRows(value.layout),
+                                        'saved containers',
+                                    ).map((container) => ({
+                                        ...container,
+                                        h: 36 + height,
+                                    })),
                                 ),
                             )
                         }

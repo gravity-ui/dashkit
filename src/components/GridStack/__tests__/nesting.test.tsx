@@ -4,8 +4,8 @@ import React from 'react';
 import {ThemeProvider} from '@gravity-ui/uikit';
 import {act, fireEvent, render} from '@testing-library/react';
 
-import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {containerRows, withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import {DEFAULT_GROUP} from '../../../constants';
 import {DashKitContext} from '../../../context';
 import type {DashKitContextValue} from '../../../context';
@@ -22,7 +22,7 @@ import {gridStackLayoutAdapter} from '../layout-adapter';
 import type {GridItemHTMLElement} from '../runtime';
 
 const type = 'gridstack-mounted-contract';
-const box: GroupRow = {
+const box: ContainerRow = {
     i: 'box',
     x: 0,
     y: 0,
@@ -33,8 +33,8 @@ const box: GroupRow = {
         gap: [8, 6],
         grid: {cols: 12, rowHeight: 18, compactType: null},
     },
-} satisfies GroupRow;
-const config: Config = withGroupRows(
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
     {
         salt: 'test',
         counter: 1,
@@ -85,7 +85,7 @@ beforeAll(() => {
 
 // Critical: yes. A transient narrow viewport must not unmount a valid saved dashboard.
 test('measured narrow container defers projection and recovers without changing saved membership', () => {
-    const narrow = withGroupRows({...config, layout: []}, [{...box, w: 2}]);
+    const narrow = withContainerRows({...config, layout: []}, [{...box, w: 2}]);
     const groups: DashKitGroup[] = [{gridProperties: () => ({cols: 12, rowHeight: 18})}];
     measuredWidth = 1200;
     const view = render(<DashKitGridStack config={narrow} groups={groups} editMode />);
@@ -114,7 +114,10 @@ test.each([DashKit, DashKitGridStack])(
             renderer: (props, ref) => <Plugin {...props} ref={ref} />,
         });
         const onChange = jest.fn();
-        const root = withGroupRows({...config, items: [{...config.items[0], type: defaultType}]});
+        const root = withContainerRows({
+            ...config,
+            items: [{...config.items[0], type: defaultType}],
+        });
         const view = render(<Component config={root} onChange={onChange} editMode />);
         fireEvent.click(view.getByText('retained'));
         expect(onChange.mock.calls[0][0].config.layout[0].containerId).toBeUndefined();
@@ -138,7 +141,7 @@ test('controlled reparent preserves the portal target, widget instance and metad
     ).parentElement;
     const nested = {
         ...config,
-        layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
     };
     rerender(<DashKitGridStack ref={ref} config={nested} editMode />);
     expect(
@@ -162,12 +165,12 @@ test.each([
     {order: 'outer-first', ids: ['outer', 'inner']},
 ])('controlled hierarchy swap preserves widget identity with $order descriptors', async ({ids}) => {
     const document = (rootId: string): Config =>
-        withGroupRows(
+        withContainerRows(
             {
                 ...config,
                 layout: [
                     {...config.layout[0], w: 3, h: 2, containerId: 'outer'},
-                    ...groupRows(config.layout),
+                    ...containerRows(config.layout),
                 ],
             },
             ids.map(
@@ -179,7 +182,7 @@ test.each([
                         h: id === rootId ? 10 : 6,
                         containerId: id === rootId ? undefined : rootId,
                         subGrid: {...box.subGrid, padding: [0, 0, 0, 0], gap: [0, 0]},
-                    }) satisfies GroupRow,
+                    }) satisfies ContainerRow,
             ),
         );
     const initial = document('outer');
@@ -235,7 +238,7 @@ test('global-only layout and static promotion preserve document geometry and met
     expect(promoted.items).toEqual([config.items[1]]);
     expect(promoted.globalItems).toEqual([config.items[0]]);
     expect(promoted.layout).toEqual(config.layout);
-    expect(groupRows(promoted.layout)).toEqual(groupRows(config.layout));
+    expect(containerRows(promoted.layout)).toEqual(containerRows(config.layout));
     const onChange = jest.fn();
     const view = render(<DashKitGridStack config={promoted} editMode onChange={onChange} />);
     fireEvent.click(view.getByText('retained'));
@@ -287,18 +290,18 @@ test('suppressed container and widget transactions advance the full baseline use
     rerender(
         <ContextProbe
             {...props}
-            config={withGroupRows({...config, layout: [...config.layout]}, [{...box}])}
+            config={withContainerRows({...config, layout: [...config.layout]}, [{...box}])}
         />,
     );
     expect(context.layout[0]).toMatchObject(config.layout[0]);
-    expect(groupRows(context.layout)).toEqual([box]);
+    expect(containerRows(context.layout)).toEqual([box]);
     expect(events).toHaveLength(count);
 });
 
 // Critical: yes. Loading tall content must not replace a valid nested dashboard with an error.
 test.each<{
-    padding: GroupRow['subGrid']['padding'];
-    gap: GroupRow['subGrid']['gap'];
+    padding: ContainerRow['subGrid']['padding'];
+    gap: ContainerRow['subGrid']['gap'];
     y: number;
     maxRows?: number;
 }>([
@@ -323,7 +326,7 @@ test.each<{
             defaultLayout: {w: 2, h: 2, minH: 1},
             renderer,
         });
-        const container: GroupRow = {
+        const container: ContainerRow = {
             ...box,
             h: 6,
             subGrid: {
@@ -331,8 +334,8 @@ test.each<{
                 gap,
                 grid: {...box.subGrid.grid, maxRows},
             },
-        } satisfies GroupRow;
-        const nested: Config = withGroupRows(
+        } satisfies ContainerRow;
+        const nested: Config = withContainerRows(
             {
                 ...config,
                 items: [{...config.items[0], type: autoType}],
@@ -387,7 +390,7 @@ test.each<{
         act(grow);
         expect(renderer).toHaveBeenCalledTimes(renders);
         expect(view.getByText('Tall content')).toBe(plugin);
-        const shrunk = withGroupRows({...nested}, [{...container, h: 4}]);
+        const shrunk = withContainerRows({...nested}, [{...container, h: 4}]);
         view.rerender(fixture(shrunk));
         const shrunkRemaining =
             Math.min(
@@ -419,10 +422,10 @@ test.each<{
         expect(onChange).toHaveBeenCalledTimes(2);
         expect(onChange.mock.calls[1][0].config.layout).toEqual([
             {...nested.layout[0], x: 1},
-            ...groupRows(shrunk.layout),
+            ...containerRows(shrunk.layout),
         ]);
-        expect(groupRows(onChange.mock.calls[1][0].config.layout)).toEqual(
-            groupRows(shrunk.layout),
+        expect(containerRows(onChange.mock.calls[1][0].config.layout)).toEqual(
+            containerRows(shrunk.layout),
         );
         expect(view.getByText('Tall content')).toBe(plugin);
         expect(JSON.stringify(nested)).toBe(before);
@@ -430,7 +433,7 @@ test.each<{
         view.rerender(
             fixture({
                 ...shrunk,
-                layout: [{...rootLayout, x: 0, y: 0}, ...groupRows(shrunk.layout)],
+                layout: [{...rootLayout, x: 0, y: 0}, ...containerRows(shrunk.layout)],
             }),
         );
         expect(view.getByText('Tall content')).toBe(plugin);
@@ -446,7 +449,7 @@ test.each<{
                 view.rerender(
                     fixture({
                         ...shrunk,
-                        layout: [{...nested.layout[0], h: 20}, ...groupRows(shrunk.layout)],
+                        layout: [{...nested.layout[0], h: 20}, ...containerRows(shrunk.layout)],
                     }),
                 ),
             ).toThrow('exceeds its container content bounds');
@@ -482,7 +485,7 @@ test.each([
                 );
             },
         });
-        const nested: Config = withGroupRows(
+        const nested: Config = withContainerRows(
             {
                 ...config,
                 items: ['a', 'b'].map((id) => ({
@@ -505,7 +508,7 @@ test.each([
                         gap: [0, 0],
                         grid: {...box.subGrid.grid, compactType},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const before = JSON.stringify(nested);
@@ -569,8 +572,11 @@ test.each([
         });
         view.rerender(
             fixture(
-                withGroupRows({...nested}, [
-                    {...requireValue(groupRows(nested.layout), 'containers')[0], h: shrunkHeight},
+                withContainerRows({...nested}, [
+                    {
+                        ...requireValue(containerRows(nested.layout), 'containers')[0],
+                        h: shrunkHeight,
+                    },
                 ]),
             ),
         );
@@ -586,8 +592,8 @@ test.each([
         fireEvent.click(view.getByText('a'));
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(onChange.mock.calls[0][0].config.layout).toEqual(nested.layout);
-        expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(
-            groupRows(nested.layout),
+        expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+            containerRows(nested.layout),
         );
         act(() =>
             requireValue(widget, 'plugin props').adjustWidgetLayout({
@@ -609,12 +615,12 @@ test('statics retain container membership and reject nonempty or unknown removal
     const itemsStateAndParams = {a: {state: {retained: true}, params: {key: 'value'}}};
     const before = JSON.stringify({config, itemsStateAndParams});
     const removed = DashKitGridStack.removeItem({config, id: 'box', itemsStateAndParams});
-    expect(removed.config).toEqual(withGroupRows({...config}, []));
+    expect(removed.config).toEqual(withContainerRows({...config}, []));
     expect(removed.itemsStateAndParams).toEqual(itemsStateAndParams);
     expect(JSON.stringify({config, itemsStateAndParams})).toBe(before);
     const nested = {
         ...config,
-        layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
     };
     expect(() =>
         DashKitGridStack.removeItem({config: nested, id: 'box', itemsStateAndParams: {}}),
@@ -634,7 +640,7 @@ test('parameter event from actual mounted plugin carries current nested membersh
     const onChange = jest.fn();
     const nested = {
         ...config,
-        layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
     };
     const {getByText} = render(<DashKitGridStack config={nested} editMode onChange={onChange} />);
     fireEvent.click(getByText('retained'));
@@ -644,7 +650,7 @@ test('parameter event from actual mounted plugin carries current nested membersh
 
 test('nested mobile traversal renders each widget once in hierarchy order with refs and parameter identity', () => {
     DashKitGridStack.setSettings({isMobile: true});
-    const nested: Config = withGroupRows(
+    const nested: Config = withContainerRows(
         {
             ...config,
             items: ['a', 'b', 'c'].map((id) => ({
@@ -661,7 +667,15 @@ test('nested mobile traversal renders each widget once in hierarchy order with r
         },
         [
             {...box, x: 5, y: 2},
-            {...box, i: 'inside', containerId: 'box', x: 0, y: 3, w: 6, h: 4} satisfies GroupRow,
+            {
+                ...box,
+                i: 'inside',
+                containerId: 'box',
+                x: 0,
+                y: 3,
+                w: 6,
+                h: 4,
+            } satisfies ContainerRow,
         ],
     );
     const mounted = jest.fn();
@@ -734,7 +748,7 @@ test('force reload targets the current plugin ref after controlled reparent', ()
                 ...reloadConfig,
                 layout: [
                     {...reloadConfig.layout[0], containerId: 'box'},
-                    ...groupRows(reloadConfig.layout),
+                    ...containerRows(reloadConfig.layout),
                 ],
             }}
             editMode
@@ -764,7 +778,10 @@ test('nested grids inherit zone interactions without treating maxRows as minimum
         <DashKitGridStack
             config={{
                 ...config,
-                layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+                layout: [
+                    {...config.layout[0], containerId: 'box'},
+                    ...containerRows(config.layout),
+                ],
             }}
             groups={groups}
             editMode
@@ -789,7 +806,10 @@ test('nested grids inherit zone interactions without treating maxRows as minimum
         <DashKitGridStack
             config={{
                 ...config,
-                layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+                layout: [
+                    {...config.layout[0], containerId: 'box'},
+                    ...containerRows(config.layout),
+                ],
             }}
             groups={[
                 {
@@ -811,12 +831,12 @@ test('explicit container compaction is independent from global legacy verticalCo
     const defaults = registerManager.gridLayout;
     DashKitGridStack.setSettings({gridLayout: {verticalCompact: false}});
     try {
-        const nested = withGroupRows(
+        const nested = withContainerRows(
             {
                 ...config,
                 layout: [
                     {...config.layout[0], x: 6, containerId: 'box'},
-                    ...groupRows(config.layout),
+                    ...containerRows(config.layout),
                 ],
             },
             [
@@ -826,7 +846,7 @@ test('explicit container compaction is independent from global legacy verticalCo
                         ...box.subGrid,
                         grid: {...box.subGrid.grid, compactType: 'horizontal' as const},
                     },
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const view = render(<DashKitGridStack config={nested} editMode />);
@@ -849,7 +869,7 @@ test('explicit container compaction is independent from global legacy verticalCo
 test('removed or remounted zone roots dispose native grids and reattach the same nested portal', async () => {
     const nested = {
         ...config,
-        layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
     };
     const ref = React.createRef<DashKitGridStack>();
     const onChange = jest.fn();
@@ -898,7 +918,7 @@ test.each([
 ] as const)(
     'controlled %s cancellation accepts a new %s revision without echo and retains the next gesture',
     async (gesture, revision) => {
-        const initial: Config = withGroupRows(
+        const initial: Config = withContainerRows(
             {
                 ...config,
                 items: [config.items[0], {...config.items[0], id: 'b'}],
@@ -913,7 +933,7 @@ test.each([
                     w: 2,
                     h: 2,
                     subGrid: {...box.subGrid, padding: [0, 0, 0, 0]},
-                } satisfies GroupRow,
+                } satisfies ContainerRow,
             ],
         );
         const groups: DashKitGroup[] = [
@@ -964,7 +984,7 @@ test.each([
                     ? [
                           {...initial.layout[0], x: 4},
                           {...initial.layout[1], y: 5},
-                          ...groupRows(initial.layout),
+                          ...containerRows(initial.layout),
                       ]
                     : initial.layout.map((row) => (row.subGrid ? {...row, x: 2} : row)),
         };
@@ -1000,10 +1020,10 @@ test.each([
         expect(onChange.mock.calls[0][0].config.layout).toEqual([
             external.layout[0],
             {...external.layout[1], x: 7},
-            ...groupRows(external.layout),
+            ...containerRows(external.layout),
         ]);
-        expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(
-            groupRows(external.layout),
+        expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+            containerRows(external.layout),
         );
         view.unmount();
     },
@@ -1046,7 +1066,7 @@ test.each(['drag', 'resize'] as const)(
                     toJSON: () => ({}),
                 };
             });
-        const initial = withGroupRows({...config, layout: [{i: 'a', x: 0, y: 0, w: 6, h: 4}]});
+        const initial = withContainerRows({...config, layout: [{i: 'a', x: 0, y: 0, w: 6, h: 4}]});
         const groups: DashKitGroup[] = [
             {
                 gridProperties: () => ({
@@ -1087,7 +1107,7 @@ test.each(['drag', 'resize'] as const)(
         expect(onStart).toHaveBeenCalledTimes(1);
         const external = {
             ...initial,
-            layout: [{...initial.layout[0], x: 2, y: 3}, ...groupRows(initial.layout)],
+            layout: [{...initial.layout[0], x: 2, y: 3}, ...containerRows(initial.layout)],
         };
         view.rerender(
             <DashKitGridStack
@@ -1136,7 +1156,7 @@ test.each(['drag', 'resize'] as const)(
 test.each([false, true])(
     'controlled move to an absent zone parks the same widget/subtree (nested=%s)',
     async (nested) => {
-        const initial: Config = withGroupRows(
+        const initial: Config = withContainerRows(
             {
                 ...config,
                 items: [config.items[0], {...config.items[0], id: 'b'}],
@@ -1160,7 +1180,7 @@ test.each([false, true])(
                           parent: 'left',
                           w: 6,
                           subGrid: {...box.subGrid, padding: [0, 0, 0, 0]},
-                      } satisfies GroupRow,
+                      } satisfies ContainerRow,
                   ]
                 : undefined,
         );
@@ -1194,9 +1214,9 @@ test.each([false, true])(
         );
         const plugin = host.querySelector('[data-identity]');
         const meta = await Promise.all(requireValue(ref.current, 'DashKit ref').getItemsMeta());
-        const moved: Config = withGroupRows(
+        const moved: Config = withContainerRows(
             {...initial, layout: [{...initial.layout[0], parent: 'inactive'}, initial.layout[1]]},
-            groupRows(initial.layout)?.map((entry) => ({...entry, parent: 'inactive'})),
+            containerRows(initial.layout)?.map((entry) => ({...entry, parent: 'inactive'})),
         );
         view.rerender(fixture(moved));
         expect(view.container.contains(host)).toBe(false);
@@ -1220,9 +1240,11 @@ test.each([false, true])(
         expect(onChange.mock.calls[0][0].config.layout).toEqual([
             moved.layout[0],
             {...moved.layout[1], x: 9},
-            ...groupRows(moved.layout),
+            ...containerRows(moved.layout),
         ]);
-        expect(groupRows(onChange.mock.calls[0][0].config.layout)).toEqual(groupRows(moved.layout));
+        expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+            containerRows(moved.layout),
+        );
         view.rerender(
             fixture(onChange.mock.calls[0][0].config, [...groups, {...group, id: 'inactive'}]),
         );
@@ -1246,7 +1268,10 @@ test('invalid controlled membership is rejected before a replacement document ca
             <DashKitGridStack
                 config={{
                     ...config,
-                    layout: [{...config.layout[0], containerId: ''}, ...groupRows(config.layout)],
+                    layout: [
+                        {...config.layout[0], containerId: ''},
+                        ...containerRows(config.layout),
+                    ],
                 }}
                 editMode
                 onChange={onChange}
@@ -1268,7 +1293,7 @@ test('copy uses current saved nested dimensions, prop transformer and storage er
                 ...config,
                 layout: [
                     {...config.layout[0], w: 7, h: 5, containerId: 'box'},
-                    ...groupRows(config.layout),
+                    ...containerRows(config.layout),
                 ],
             }}
             editMode
@@ -1316,13 +1341,13 @@ test('controlled removal of an entire nested subtree cleans native grids and plu
             padding: [0, 0, 0, 0],
             grid: {...box.subGrid.grid, cols: 6},
         },
-    } satisfies GroupRow;
-    const nested = withGroupRows(
+    } satisfies ContainerRow;
+    const nested = withContainerRows(
         {
             ...config,
             layout: [
                 {...config.layout[0], w: 3, h: 2, containerId: 'inner'},
-                ...groupRows(config.layout),
+                ...containerRows(config.layout),
             ],
         },
         [box, inner],
@@ -1338,7 +1363,7 @@ test('controlled removal of an entire nested subtree cleans native grids and plu
     view.rerender(
         <DashKitGridStack
             ref={ref}
-            config={withGroupRows({...nested, items: [], layout: []}, [])}
+            config={withContainerRows({...nested, items: [], layout: []}, [])}
             editMode
             onChange={onChange}
         />,
@@ -1355,7 +1380,7 @@ test('a hidden sibling root does not bypass measured container validation in a v
         .mockImplementation(function (this: HTMLElement) {
             return this.closest('[data-hidden-grid]') ? 0 : 640;
         });
-    const invalid = withGroupRows({...config, items: [], layout: []}, [
+    const invalid = withContainerRows({...config, items: [], layout: []}, [
         {
             ...box,
             parent: 'visible',
@@ -1363,7 +1388,7 @@ test('a hidden sibling root does not bypass measured container validation in a v
                 ...box.subGrid,
                 padding: [1000, 0, 1000, 0],
             },
-        } satisfies GroupRow,
+        } satisfies ContainerRow,
     ]);
     const groups = ['visible', 'hidden'].map((id) => ({
         id,
@@ -1388,11 +1413,14 @@ test.each([undefined, 4, 100])(
         const container = {
             ...box,
             subGrid: {...box.subGrid, grid: {...box.subGrid.grid, maxRows}},
-        } satisfies GroupRow;
-        const nested = withGroupRows(
+        } satisfies ContainerRow;
+        const nested = withContainerRows(
             {
                 ...config,
-                layout: [{...config.layout[0], containerId: 'box'}, ...groupRows(config.layout)],
+                layout: [
+                    {...config.layout[0], containerId: 'box'},
+                    ...containerRows(config.layout),
+                ],
             },
             [container],
         );
@@ -1426,7 +1454,7 @@ test('fractional nested geometry survives controlled parent resizing and restora
         ...config,
         layout: [
             {...config.layout[0], x: 0.25, y: 1.25, w: 3.5, h: 5.5, containerId: 'box'},
-            ...groupRows(config.layout),
+            ...containerRows(config.layout),
         ],
     };
     const onChange = jest.fn();
@@ -1456,7 +1484,7 @@ test('fractional nested geometry survives controlled parent resizing and restora
     const initialLimit = host.gridstackNode.grid.engine.maxRow;
     view.rerender(
         <DashKitGridStack
-            config={withGroupRows({...nested}, [{...box, h: 12}])}
+            config={withContainerRows({...nested}, [{...box, h: 12}])}
             editMode
             onChange={onChange}
         />,
@@ -1484,7 +1512,7 @@ test('nowrap constraints stay correct across flat to nested to flat revisions', 
             }),
         },
     ];
-    const flat: Config = withGroupRows({
+    const flat: Config = withContainerRows({
         ...config,
         items: ['root', 'child'].map((id) => ({...config.items[0], id, data: {text: id}})),
         layout: [
@@ -1492,7 +1520,7 @@ test('nowrap constraints stay correct across flat to nested to flat revisions', 
             {i: 'child', x: 0, y: 0, w: 8, h: 2},
         ],
     });
-    const nested: Config = withGroupRows(
+    const nested: Config = withContainerRows(
         {
             ...flat,
             layout: [
@@ -1512,7 +1540,7 @@ test('nowrap constraints stay correct across flat to nested to flat revisions', 
                     gap: [0, 0],
                     grid: {cols: 24, rowHeight: 20, compactType: null},
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ],
     );
     const onChange = jest.fn();
@@ -1546,8 +1574,8 @@ test('nowrap constraints stay correct across flat to nested to flat revisions', 
         {...nested.layout[0], w: 6},
         ...nested.layout.slice(1),
     ]);
-    expect(groupRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual(
-        groupRows(nested.layout),
+    expect(containerRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual(
+        containerRows(nested.layout),
     );
     view.rerender(fixture(flat));
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -1558,7 +1586,7 @@ test('nowrap constraints stay correct across flat to nested to flat revisions', 
         {...flat.layout[0], w: 4},
         flat.layout[1],
     ]);
-    expect(groupRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual([]);
+    expect(containerRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual([]);
     expect(host.querySelector('[data-identity]')).toBe(plugin);
     expect(onChange).toHaveBeenCalledTimes(2);
     view.unmount();
@@ -1598,7 +1626,7 @@ test('nested grids measure local content width through controlled resize with an
             return this.closest('[data-dashkit-id="box"]') ? outerWidth - 40 : 500;
         },
     });
-    const nested: Config = withGroupRows(
+    const nested: Config = withContainerRows(
         {
             ...config,
             items: ['root', 'child', 'deep'].map((id) => ({
@@ -1623,7 +1651,7 @@ test('nested grids measure local content width through controlled resize with an
                     gap: [0, 0],
                     grid: {cols: 12, rowHeight: 20, compactType: null},
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
             {
                 ...box,
                 i: 'inner',
@@ -1636,7 +1664,7 @@ test('nested grids measure local content width through controlled resize with an
                     gap: [0, 0],
                     grid: {cols: 12, rowHeight: 20, compactType: null},
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ],
     );
     const before = JSON.stringify(nested);
@@ -1674,9 +1702,9 @@ test('nested grids measure local content width through controlled resize with an
         };
         verify(nested);
         outerWidth = 400;
-        const resized = withGroupRows(
+        const resized = withContainerRows(
             {...nested},
-            requireValue(groupRows(nested.layout), 'containers').map((entry) =>
+            requireValue(containerRows(nested.layout), 'containers').map((entry) =>
                 entry.i === 'box' ? {...entry, w: outerWidth} : entry,
             ),
         );
@@ -1729,7 +1757,7 @@ test('empty nested drop zones fill their container with a fixed-height root styl
             return 0;
         },
     });
-    const nested: Config = withGroupRows({...config, items: [], layout: []}, [
+    const nested: Config = withContainerRows({...config, items: [], layout: []}, [
         {
             ...box,
             w: 280,
@@ -1739,7 +1767,7 @@ test('empty nested drop zones fill their container with a fixed-height root styl
                 gap: [0, 0],
                 grid: {cols: 12, rowHeight: 20, compactType: null},
             },
-        } satisfies GroupRow,
+        } satisfies ContainerRow,
     ]);
     const before = JSON.stringify(nested);
     const onChange = jest.fn();
@@ -1772,8 +1800,8 @@ test('empty nested drop zones fill their container with a fixed-height root styl
         expect(wrapper.clientHeight).toBe(200);
         expect(child.style.height).toBe('200px');
         expect(child.style.width).toBe('280px');
-        const resized: Config = withGroupRows({...nested}, [
-            {...requireValue(groupRows(nested.layout), 'containers')[0], h: 240},
+        const resized: Config = withContainerRows({...nested}, [
+            {...requireValue(containerRows(nested.layout), 'containers')[0], h: 240},
         ]);
         view.rerender(<DashKitGridStack config={resized} editMode onChange={onChange} />);
         expect(view.container.querySelector('[data-dashkit-id="box"] .grid-stack')).toBe(child);
@@ -1807,7 +1835,7 @@ test('empty nested drop zones fill their container with a fixed-height root styl
 test.each(['constructor', 'toString'])(
     'absent root %s does not block the visible root',
     (parent) => {
-        const parked = withGroupRows({...config}, [{...box, parent}]);
+        const parked = withContainerRows({...config}, [{...box, parent}]);
         const before = JSON.stringify(parked);
         const view = render(<DashKitGridStack config={parked} editMode />);
         expect(view.getByText('retained')).toBeTruthy();
@@ -1818,7 +1846,9 @@ test.each(['constructor', 'toString'])(
 
 // Critical: yes. Editing selectors must not create a document that cannot be rendered.
 test('editing reserves container and caller-excluded IDs and validates the result', () => {
-    const original: Config = withGroupRows({...config}, [{...box, i: 'Ay'} satisfies GroupRow]);
+    const original: Config = withContainerRows({...config}, [
+        {...box, i: 'Ay'} satisfies ContainerRow,
+    ]);
     const before = JSON.stringify(original);
     const item = {...original.items[0], data: {tabs: [{id: ''}]}};
     expect(() => validateConfig(original)).not.toThrow();
