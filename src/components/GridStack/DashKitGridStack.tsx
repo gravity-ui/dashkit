@@ -2,7 +2,7 @@ import React from 'react';
 
 import {DEFAULT_NAMESPACE} from '../../constants/common';
 import {withContext} from '../../hocs/withContext';
-import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
+import {getAllConfigItems} from '../../shared';
 import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
 import type {AddNewItemOptions, DashKitGroup, SetConfigItem} from '../../typings';
 import {UpdateManager} from '../../utils/update-manager';
@@ -109,10 +109,7 @@ export class DashKitGridStack extends DashKitBase {
                 item,
                 namespace,
                 config,
-                options: {
-                    ...options,
-                    excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
-                },
+                options,
             });
             validateNestedLayout(
                 validateConfig(result, groups),
@@ -172,7 +169,6 @@ export class DashKitGridStack extends DashKitBase {
             options: {
                 ...addOptions,
                 reflowLayoutOptions: undefined,
-                excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
             },
         });
         const result = needsReflow
