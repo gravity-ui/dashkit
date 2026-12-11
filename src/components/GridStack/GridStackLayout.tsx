@@ -949,9 +949,11 @@ class GridStackCanvas extends React.PureComponent {
             this.grids.forEach((record) => {
                 const {engine, containerId} = record;
                 engine.restoring = false;
-                // Saved groups stay in place during restore. Gestures can displace them.
-                const savedGroups = engine.nodes.filter(({subGrid, locked}) => subGrid && !locked);
-                for (const node of savedGroups) {
+                // Saved containers stay in place during restore. Gestures can displace them.
+                const savedContainers = engine.nodes.filter(
+                    ({subGrid, locked}) => subGrid && !locked,
+                );
+                for (const node of savedContainers) {
                     node.locked = true;
                 }
                 let fits: boolean;
@@ -962,7 +964,7 @@ class GridStackCanvas extends React.PureComponent {
                     fits = restoreContained ? true : reflowAutoheight(engine, adjusted, savedOrder);
                     engine._packNodes(savedOrder, restoreContained ? engine.maxRow : undefined);
                 } finally {
-                    for (const node of savedGroups) {
+                    for (const node of savedContainers) {
                         delete node.locked;
                     }
                 }

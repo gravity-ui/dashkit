@@ -4,7 +4,7 @@ import type {Config} from '../../src/shared';
 
 import {boundary, strictLifecycle} from './boundary-utils';
 import {checked, storyUrl, test} from './fixtures';
-import {groupRows} from './group-fixture';
+import {containerRows} from './container-fixture';
 import type {NativeElement} from './types';
 test('subtree admission, undo, cancellation and nested palette', async ({page, evidence}) => {
     const {frames, snapshot, sameRects, dragTo} = boundary(page);
@@ -24,15 +24,15 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
     });
     const inside = await snapshot();
     assert.equal(
-        checked(groupRows(inside.config.layout).find(({i}) => i === 'small')).parent,
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'small')).parent,
         undefined,
     );
     assert.equal(
-        checked(groupRows(inside.config.layout).find(({i}) => i === 'small')).containerId,
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'small')).containerId,
         'target',
     );
     assert.equal(
-        checked(groupRows(inside.config.layout).find(({i}) => i === 'twig')).containerId,
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'twig')).containerId,
         'small',
     );
     assert.equal(inside.config.layout.find(({i}) => i === 'target')?.parent, 'right');
@@ -75,15 +75,15 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
     });
     const outside = await snapshot();
     assert.equal(
-        checked(groupRows(outside.config.layout).find(({i}) => i === 'small')).parent,
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'small')).parent,
         'left',
     );
     assert.equal(
-        checked(groupRows(outside.config.layout).find(({i}) => i === 'small')).containerId,
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'small')).containerId,
         undefined,
     );
     assert.equal(
-        checked(groupRows(outside.config.layout).find(({i}) => i === 'twig')).containerId,
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'twig')).containerId,
         'small',
     );
     assert.deepEqual(
@@ -162,8 +162,8 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
         y: readyRect.bottom - 12 + 20,
     });
     const nextGesture = await snapshot();
-    const oldSmall = groupRows(rejected.config.layout).find(({i}) => i === 'small');
-    const nextSmall = groupRows(nextGesture.config.layout).find(({i}) => i === 'small');
+    const oldSmall = containerRows(rejected.config.layout).find(({i}) => i === 'small');
+    const nextSmall = containerRows(nextGesture.config.layout).find(({i}) => i === 'small');
     assert.equal(
         checked(nextSmall).x,
         Math.min(checked(oldSmall).x + 35, checked(left).width - checked(oldSmall).w),

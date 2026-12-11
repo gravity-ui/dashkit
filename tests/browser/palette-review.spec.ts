@@ -6,7 +6,7 @@ import type {Page} from '@playwright/test';
 import type {Config} from '../../src/shared';
 
 import {checked, dropPalette, storyUrl, test} from './fixtures';
-import {groupRows} from './group-fixture';
+import {containerRows} from './container-fixture';
 import type {NativeElement} from './types';
 
 async function hover(page: Page) {
@@ -163,6 +163,6 @@ test('native widget respects blocked container admission membership', async ({pa
         checked(await page.locator('[data-qa="saved-config"]').textContent()),
     );
     assert.equal(after.layout[0].containerId, undefined);
-    assert.deepEqual(groupRows(after.layout), groupRows(before.layout));
+    assert.deepEqual(containerRows(after.layout), containerRows(before.layout));
     evidence.push({before, after});
 });

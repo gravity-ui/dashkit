@@ -5,7 +5,7 @@ import type {Page} from '@playwright/test';
 import type {Config} from '../../src/shared';
 
 import {checked, storyUrl, test} from './fixtures';
-import {groupRows} from './group-fixture';
+import {containerRows} from './container-fixture';
 import type {NativeElement} from './types';
 // Critical: yes. Native edits must preserve saved geometry and a usable editor.
 function containment(page: Page) {
@@ -112,7 +112,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const before = await state();
     assert.equal(checked(before.config.layout.find((x) => x.i === 'b')).containerId, 'panel');
-    assert.equal(groupRows(before.config.layout)[0].subGrid.grid.maxRows, undefined);
+    assert.equal(containerRows(before.config.layout)[0].subGrid.grid.maxRows, undefined);
     const handle = await page.locator('[data-dashkit-id="b"] .ui-resizable-se').boundingBox();
     const point = {
         x: checked(handle).x + checked(handle).width / 2,
@@ -147,7 +147,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const after = await state();
     assert.equal(after.events, 'Events: 2');
-    assert.equal(groupRows(after.config.layout)[0].subGrid.grid.maxRows, undefined);
+    assert.equal(containerRows(after.config.layout)[0].subGrid.grid.maxRows, undefined);
     assert.deepEqual(after.widgets, before.widgets);
     const saved = after.config.layout.find((x) => x.i === 'b');
     assert(checked(saved).y * 24 + checked(saved).h * 24 - 6 <= 224 + 1e-7);
@@ -262,7 +262,7 @@ for (const maxRows of [6, 100]) {
         contained(pendingCap);
         await page.mouse.up();
         await frames();
-        assert.equal(groupRows((await state()).config.layout)[0].subGrid.grid.maxRows, maxRows);
+        assert.equal(containerRows((await state()).config.layout)[0].subGrid.grid.maxRows, maxRows);
         assert.equal((await state()).events, 'Events: 1');
         evidence.push({
             check: `native explicit maxRows${maxRows} intersects physical height without rewriting descriptor`,

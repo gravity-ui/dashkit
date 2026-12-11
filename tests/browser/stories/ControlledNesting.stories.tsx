@@ -5,8 +5,8 @@ import type {Meta, StoryFn} from '@storybook/react';
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config} from '../../../src/shared';
 import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
-import {withGroupRows} from '../group-fixture';
-import type {GroupRow} from '../group-fixture';
+import {withContainerRows} from '../container-fixture';
+import type {ContainerRow} from '../container-fixture';
 
 let identity = 0;
 class Widget extends React.Component<PluginWidgetProps> {
@@ -31,7 +31,7 @@ DashKitGridStack.reloadPlugins({
     defaultLayout: {w: 100, h: 70, minW: 1, minH: 1},
     renderer: (props, ref) => <Widget {...props} ref={ref} />,
 });
-const panel: GroupRow = {
+const panel: ContainerRow = {
     i: 'panel',
     x: 0,
     y: 0,
@@ -42,8 +42,8 @@ const panel: GroupRow = {
         gap: [0, 0],
         grid: {cols: 380, rowHeight: 1, compactType: null},
     },
-} satisfies GroupRow;
-const initial: Config = withGroupRows(
+} satisfies ContainerRow;
+const initial: Config = withContainerRows(
     {
         salt: 'contained',
         counter: 1,

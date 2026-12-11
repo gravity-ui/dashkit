@@ -1,13 +1,13 @@
 /** @jest-environment jsdom */
 
-import {withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import type {Config} from '../../../shared';
 import {DashKitGridStack} from '../DashKitGridStack';
 import {validateConfig, validateGrid} from '../document';
 import {getGridGeometry, getGridStackLayoutRects, visibleGeometry} from '../geometry';
 
-const container: GroupRow = {
+const container: ContainerRow = {
     i: 'box',
     x: 0,
     y: 0,
@@ -18,8 +18,8 @@ const container: GroupRow = {
         gap: [8, 6],
         grid: {cols: 12, rowHeight: 18, compactType: null},
     },
-} satisfies GroupRow;
-const config: Config = withGroupRows(
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
     {
         salt: 'test',
         counter: 1,
@@ -35,28 +35,31 @@ const config: Config = withGroupRows(
 test('accepts additive nested data and rejects nonempty container removal without mutating input', () => {
     const saved = JSON.parse(JSON.stringify(config));
     expect(() => validateConfig(config)).not.toThrow();
-    expect(() => validateConfig(withGroupRows({...config}, []))).toThrow('move its children');
+    expect(() => validateConfig(withContainerRows({...config}, []))).toThrow('move its children');
     expect(config).toEqual(saved);
 });
 
 test.each([
-    [{...container, i: 'widget'} satisfies GroupRow, 'duplicate'],
+    [{...container, i: 'widget'} satisfies ContainerRow, 'duplicate'],
     [{...container, containerId: 'box'}, 'cyclic'],
     [{...container, containerId: 'missing'}, 'unknown'],
     [{...container, x: Infinity}, 'finite geometry'],
     [
-        {...container, subGrid: {...container.subGrid, padding: [-1, 0, 0, 0]}} satisfies GroupRow,
+        {
+            ...container,
+            subGrid: {...container.subGrid, padding: [-1, 0, 0, 0]},
+        } satisfies ContainerRow,
         'padding',
     ],
     [
         {
             ...container,
             subGrid: {...container.subGrid, grid: {...container.subGrid.grid, cols: 0}},
-        } satisfies GroupRow,
+        } satisfies ContainerRow,
         'grid settings',
     ],
 ])('rejects invalid nested graph or geometry', (entry, error) => {
-    expect(() => validateConfig(withGroupRows({...config}, [entry]))).toThrow(error);
+    expect(() => validateConfig(withContainerRows({...config}, [entry]))).toThrow(error);
 });
 
 // Existing flat widget and selector IDs may match root group names.
@@ -66,12 +69,12 @@ test.each(['__default', 'widget-panel', 'parent-panel', 'groups-panel'])(
         const groups = ['widget-panel', 'parent-panel', 'groups-panel'].map((groupId) => ({
             id: groupId,
         }));
-        const widget = withGroupRows({
+        const widget = withContainerRows({
             ...config,
             items: [{...config.items[0], id}],
             layout: [{...config.layout[0], i: id, containerId: undefined}],
         });
-        const selector = withGroupRows({
+        const selector = withContainerRows({
             ...config,
             items: [{...config.items[0], data: {group: [{id, namespace: 'default'}]}}],
             layout: [{...config.layout[0], containerId: undefined}],
@@ -95,7 +98,7 @@ test.each(['__default', 'widget-panel', 'parent-panel', 'groups-panel'])(
         }
         expect(() =>
             validateConfig(
-                withGroupRows({...config}, [{...container, i: id} satisfies GroupRow]),
+                withContainerRows({...config}, [{...container, i: id} satisfies ContainerRow]),
                 groups,
             ),
         ).toThrow(`duplicate or reserved id "${id}"`);
@@ -116,7 +119,9 @@ test('keeps widget, selector and container IDs unique and temporary ID reserved'
     ).toThrow('duplicate or reserved id "__dropping-elem__"');
     expect(() =>
         validateConfig(
-            withGroupRows({...config}, [{...container, i: '__dropping-elem__'} satisfies GroupRow]),
+            withContainerRows({...config}, [
+                {...container, i: '__dropping-elem__'} satisfies ContainerRow,
+            ]),
         ),
     ).toThrow('duplicate or reserved id "__dropping-elem__"');
 });
@@ -176,18 +181,21 @@ test('rejects present invalid membership and zero columns rather than defaulting
 });
 
 // Critical: yes. Malformed controlled content must fail before clipping/exporting saved children.
-test.each<[GroupRow, Config['layout'], string]>([
+test.each<[ContainerRow, Config['layout'], string]>([
     [
         {
             ...container,
             h: 2,
             subGrid: {...container.subGrid, padding: [1000, 0, 1000, 0]},
-        } satisfies GroupRow,
+        } satisfies ContainerRow,
         config.layout,
         'usable width or height',
     ],
     [
-        {...container, subGrid: {...container.subGrid, padding: [0, 640, 0, 1]}} satisfies GroupRow,
+        {
+            ...container,
+            subGrid: {...container.subGrid, padding: [0, 640, 0, 1]},
+        } satisfies ContainerRow,
         config.layout,
         'usable width or height',
     ],
@@ -196,7 +204,7 @@ test.each<[GroupRow, Config['layout'], string]>([
 ])(
     'rejects impossible padding or child extents at the projection boundary',
     (box, layout, error) => {
-        const invalid = withGroupRows({...config, layout: [...layout]}, [box]);
+        const invalid = withContainerRows({...config, layout: [...layout]}, [box]);
         const before = JSON.stringify(invalid);
         expect(() =>
             getGridStackLayoutRects(invalid, {

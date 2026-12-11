@@ -6,7 +6,7 @@ import type {Page} from '@playwright/test';
 import type {Config} from '../../src/shared';
 
 import {checked, dropPalette, storyUrl, test} from './fixtures';
-import {groupRows} from './group-fixture';
+import {containerRows} from './container-fixture';
 import type {NativeElement} from './types';
 
 async function hoverPalette(page: Page) {
@@ -316,7 +316,7 @@ test('native palette keeps displaced subtree through pending drop, cancel and co
     await expect.poll(async () => (await saved()).items.length).toBe(before.items.length + 1);
     const after = await saved();
     evidence.push({check: 'controlled public setItem save', after, box: await position('box')});
-    assert.equal(checked(groupRows(after.layout).find(({i}) => i === 'box')).y, 2);
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).y, 2);
     assert.deepEqual(pendingBox, {x: 4, y: 2, w: 4, h: 4});
     assert.deepEqual(await position('box'), pendingBox);
     assert.deepEqual(await host('box').boundingBox(), {...boxRect, y: boxRect.y + 80});
@@ -325,14 +325,14 @@ test('native palette keeps displaced subtree through pending drop, cancel and co
     assert.deepEqual(await position(added.i), {x: 3, y: 0, w: 3, h: 2});
     assert.equal(
         added.y + added.h,
-        checked(groupRows(after.layout)[0]).y,
+        checked(containerRows(after.layout)[0]).y,
         'saved siblings must not overlap',
     );
     assert.deepEqual(
         after.layout.find(({i}) => i === 'child'),
         before.layout[0],
     );
-    assert.deepEqual(groupRows(after.layout)[1], groupRows(before.layout)[1]);
+    assert.deepEqual(containerRows(after.layout)[1], containerRows(before.layout)[1]);
     assert.deepEqual(await position('inner'), inner);
     assert.deepEqual(await position('child'), child);
     assert.equal(
@@ -393,8 +393,8 @@ test('pending palette blocks native drag and resize until cancel, then next drag
     await gesture(restored.x + 10, restored.y + restored.height - 20);
     await expect(page.locator('[data-qa="change-count"]')).toHaveText('1');
     const after: Config = JSON.parse(checked(await saved.textContent()));
-    assert.equal(checked(groupRows(after.layout).find(({i}) => i === 'box')).x, 5);
-    assert.equal(checked(groupRows(after.layout).find(({i}) => i === 'box')).y, 1);
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).x, 5);
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).y, 1);
     const original: Config = JSON.parse(checked(before));
     assert.equal(after.items.length, original.items.length);
     evidence.push({

@@ -15,17 +15,17 @@ The separate entry includes its required styles. Keep importing shared component
 
 ## Existing API
 
-The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` accepts the complete `layout` and returns all rows in saved order. It reflows widgets and treats group rows as fixed collision footprints. New-item priority is independent of canonical saved order. `setItem` rejects insertion into a full horizontal-nowrap row. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
+The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` accepts the complete `layout` and returns all rows in saved order. It reflows widgets and treats container rows as fixed collision footprints. New-item priority is independent of canonical saved order. `setItem` rejects insertion into a full horizontal-nowrap row. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
 
 `config` remains controlled. Replace it to apply undo, redo or an external document; this does not emit a change event. Geometry is reconciled by widget ID, preserving a widget's React instance and ref when it changes zone or container. Reordering `config.items` changes desktop stacking within a grid; mobile `orderId` retains its existing meaning.
 
-The synchronous `change` event precedes `onChange`. Calling `event.preventDefault()` suppresses `onChange` and still advances the internal complete geometry baseline. A later parameter, copy or delete operation therefore uses the latest layout. The `layout` and `previousLayout` snapshots include group rows and widget rows. Use the complete snapshot to apply membership changes.
+The synchronous `change` event precedes `onChange`. Calling `event.preventDefault()` suppresses `onChange` and still advances the internal complete geometry baseline. A later parameter, copy or delete operation therefore uses the latest layout. The `layout` and `previousLayout` snapshots include container rows and widget rows. Use the complete snapshot to apply membership changes.
 
 Drag and resize callbacks return rows with the same ownership fields as the saved document. `group` identifies the gesture's source root zone. In `onDropDragOver`, the proposed item's `parent` still identifies the destination root zone for admission, including for a nested target.
 
 `onItemMountChange` and `onItemRender` describe plugin readiness. A layout event does not mean asynchronous content has finished rendering. Automatic widget height remains a visual adjustment; the original saved height is retained until an explicit resize or reset follows the existing DashKit contract. GridStack does not add lazy mount suppression to React plugins.
 
-For palette drops, `newLayout` contains every existing layout row, including group rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
+For palette drops, `newLayout` contains every existing layout row, including container rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
 
 In GridStack, `options.updateLayout` merges the supplied fields into each matching row. A subset leaves the other rows in saved order.
 
@@ -57,14 +57,14 @@ Ordinary auto-sized zones derive height from their content, gap and padding, inc
 
 ## Nested document format
 
-Flat configurations continue to work without migration. To declare a group, add an ordinary entry in `items` and a row with the same ID and `subGrid` in `layout`.
+Flat configurations continue to work without migration. To declare a container, add an ordinary entry in `items` and a row with the same ID and `subGrid` in `layout`.
 
 ```ts
 const nested = {
   ...config,
   items: [
     ...config.items,
-    {id: 'panel', type: 'group', namespace: 'default', data: {title: 'Overview'}},
+    {id: 'panel', type: 'container', namespace: 'default', data: {title: 'Overview'}},
   ],
   layout: [
     ...config.layout.map((row) => {
@@ -91,7 +91,7 @@ const nested = {
 } satisfies Config;
 ```
 
-Use `parent` on a root row to select its runtime zone. Use `containerId` on a nested row to select its immediate group. Nested rows inherit the root zone through the group hierarchy. The coordinates belong to the immediate grid. Group rows are structural hosts, and their item data stays in the document. A group can itself have `containerId`.
+Use `parent` on a root row to select its runtime zone. Use `containerId` on a nested row to select its immediate container. Nested rows inherit the root zone through the container hierarchy. The coordinates belong to the immediate grid. Container rows are structural hosts, and their item data stays in the document. A container can itself have `containerId`.
 
 The `groups` prop describes runtime root zones. An item hosts a child grid when its layout row has `subGrid`. The host application chooses the item type and its data.
 
@@ -101,7 +101,7 @@ Container padding has four independent sides and is separate from the child gap.
 
 The component validates duplicate/reserved IDs, geometry, padding, gaps, missing membership, cycles and conflicting membership before applying a document. Invalid input throws an explanatory error. The measured geometry and snapshot projection also reject nonpositive usable content width/height or children exceeding their container bounds; padding does not silently enlarge a saved container. Remove or move a container's children explicitly before deleting it; removing a nonempty container does not silently delete its subtree.
 
-The RGL renderer uses flat root zones. On rollback, DashKit omits the group hosts and appends their widgets as full-width rows below the existing widgets in the same root zone. Opening the layout leaves the saved document intact. Editing the flat layout saves the resulting flat configuration.
+The RGL renderer uses flat root zones. On rollback, DashKit omits the container hosts and appends their widgets as full-width rows below the existing widgets in the same root zone. Opening the layout leaves the saved document intact. Editing the flat layout saves the resulting flat configuration.
 
 Controlled changes can move widgets between zones and containers while preserving their plugin instance and portal target. Native dragging supports cross-zone and nested transfers, including whole container subtrees. Destinations validate available space and converted size constraints before admission. With a bounded destination, a release outside the reachable surface commits the last accepted bounded preview. With an unbounded destination, leaving past its far edge returns the preview to the source; releasing then saves that source placement. Escape cancels the transaction. Palette dragging previews collision changes without saving them; rejected or canceled drops restore neighbors and leave the next edit usable. Resizing a container respects the extents of its children. Mobile mode traverses the hierarchy and renders each widget once using the existing mobile presentation.
 

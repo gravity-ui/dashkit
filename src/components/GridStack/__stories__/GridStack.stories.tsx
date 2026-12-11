@@ -55,7 +55,7 @@ export const NestedContainers: StoryFn = () => (
             items: [
                 initial.items[0],
                 {...initial.items[0], id: 'second', data: {text: 'Nested widget'}},
-                {id: 'panel', type: 'group', namespace: 'default', data: {}},
+                {id: 'panel', type: 'container', namespace: 'default', data: {}},
             ],
             layout: [
                 {i: 'title', containerId: 'panel', x: 0, y: 0, w: 5, h: 2},

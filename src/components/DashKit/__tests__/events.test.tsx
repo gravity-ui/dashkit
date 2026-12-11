@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
-import {withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import type {Config} from '../../../shared';
 import type {DashKitEventMap, DashKitLayoutPatch} from '../../../typings';
 import {emitDashKitChangeEvent} from '../../../utils';
@@ -128,13 +128,13 @@ describe('DashKit change event — onChange gate', () => {
                 gap: [0, 0],
                 grid: {cols: 12, rowHeight: 18, compactType: null},
             },
-        } satisfies GroupRow;
+        } satisfies ContainerRow;
         const second = {...TEST_CONFIG.layout[0], i: 'item2', x: 4};
         const revisions: Array<[Config, Config]> = [
-            [TEST_CONFIG, withGroupRows({...TEST_CONFIG}, [container])],
+            [TEST_CONFIG, withContainerRows({...TEST_CONFIG}, [container])],
             [
-                withGroupRows({...TEST_CONFIG}, [container]),
-                withGroupRows({...TEST_CONFIG}, [{...container, x: 1}]),
+                withContainerRows({...TEST_CONFIG}, [container]),
+                withContainerRows({...TEST_CONFIG}, [{...container, x: 1}]),
             ],
             [TEST_CONFIG, {...TEST_CONFIG, layout: [...TEST_CONFIG.layout, second]}],
             [TEST_CONFIG, {...TEST_CONFIG, layout: []}],

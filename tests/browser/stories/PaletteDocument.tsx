@@ -5,8 +5,8 @@ import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashK
 import {DashKitGridStack} from '../../../src/gridstack';
 import type {Config, ItemDropProps} from '../../../src/shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../../src/typings';
-import type {GroupRow} from '../group-fixture';
-import {withGroupRows} from '../group-fixture';
+import type {ContainerRow} from '../container-fixture';
+import {withContainerRows} from '../container-fixture';
 
 const type = 'palette-document';
 function Child({id}: {id: string}) {
@@ -98,7 +98,7 @@ export function PaletteDocument({
         empty
             ? {salt: 'palette', counter: 1, aliases: {}, connections: [], items: [], layout: []}
             : admission
-              ? withGroupRows(
+              ? withContainerRows(
                     {
                         salt: 'palette',
                         counter: 1,
@@ -122,10 +122,10 @@ export function PaletteDocument({
                                     gap: [0, 0],
                                     grid: {cols: 5, rowHeight: 40, compactType: null},
                                 },
-                            }) satisfies GroupRow,
+                            }) satisfies ContainerRow,
                     ),
                 )
-              : withGroupRows(
+              : withContainerRows(
                     {
                         salt: 'palette',
                         counter: 1,
@@ -146,7 +146,7 @@ export function PaletteDocument({
                                 gap: [0, 0],
                                 grid: {cols: 4, rowHeight: 40, compactType: null},
                             },
-                        } satisfies GroupRow,
+                        } satisfies ContainerRow,
                         {
                             i: 'inner',
                             containerId: 'box',
@@ -159,7 +159,7 @@ export function PaletteDocument({
                                 gap: [0, 0],
                                 grid: {cols: 2, rowHeight: 40, compactType: null},
                             },
-                        } satisfies GroupRow,
+                        } satisfies ContainerRow,
                     ],
                 ),
     );

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
-import {groupRows, withGroupRows} from '../../../../tests/browser/group-fixture';
-import type {GroupRow} from '../../../../tests/browser/group-fixture';
+import {containerRows, withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import type {Config, ConfigLayout} from '../../../shared';
 import type {CompactType, DashKitGroup} from '../../../typings';
 import {DashKit} from '../../DashKit/DashKit';
@@ -17,7 +17,7 @@ DashKitGridStack.reloadPlugins({
 const groups = (compactType: CompactType): DashKitGroup[] => [
     {gridProperties: () => ({cols: 12, compactType})},
 ];
-const box: GroupRow = {
+const box: ContainerRow = {
     i: 'box',
     x: 0,
     y: 0,
@@ -28,8 +28,8 @@ const box: GroupRow = {
         gap: [0, 0],
         grid: {cols: 12, rowHeight: 18, compactType: null},
     },
-} satisfies GroupRow;
-const config: Config = withGroupRows(
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
     {salt: 'statics', counter: 1, items: [], layout: [], aliases: {}, connections: []},
     [box],
 );
@@ -37,7 +37,7 @@ const rects = (layout: ConfigLayout[]) => layout.map(({i, x, y, w, h}) => ({i, x
 
 const child = {i: 'child', containerId: 'box', x: 1, y: 1, w: 2, h: 2};
 // Critical: yes. Invalid saved membership must fail before reflow can generate a corrupt document.
-test.each<[string, ConfigLayout[], GroupRow[], string]>([
+test.each<[string, ConfigLayout[], ContainerRow[], string]>([
     [
         'unknown immediate membership',
         [{...child, containerId: 'missing'}],
@@ -56,7 +56,7 @@ test.each<[string, ConfigLayout[], GroupRow[], string]>([
         [child],
         [
             {...box, containerId: 'inner'},
-            {...box, i: 'inner', containerId: 'box'} satisfies GroupRow,
+            {...box, i: 'inner', containerId: 'box'} satisfies ContainerRow,
         ],
         'cyclic container membership',
     ],
@@ -69,13 +69,13 @@ test.each<[string, ConfigLayout[], GroupRow[], string]>([
     [
         'reserved container',
         [],
-        [{...box, i: '__default'} satisfies GroupRow],
+        [{...box, i: '__default'} satisfies ContainerRow],
         'duplicate or reserved id',
     ],
     [
         'invalid spacing',
         [child],
-        [{...box, subGrid: {...box.subGrid, gap: [-1, 0]}} satisfies GroupRow],
+        [{...box, subGrid: {...box.subGrid, gap: [-1, 0]}} satisfies ContainerRow],
         'padding and gap',
     ],
     [
@@ -85,7 +85,7 @@ test.each<[string, ConfigLayout[], GroupRow[], string]>([
             {
                 ...box,
                 subGrid: {...box.subGrid, grid: {...box.subGrid.grid, cols: 0}},
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ],
         'grid settings',
     ],
@@ -109,13 +109,13 @@ test.each<[string, ConfigLayout[], GroupRow[], string]>([
 );
 
 test('public reflow validates incoming membership and preserves valid nested fractions and descriptors', () => {
-    const inner: GroupRow = {
+    const inner: ContainerRow = {
         ...box,
         i: 'inner',
         containerId: 'box',
         h: 4,
         subGrid: {padding: [4, 4, 4, 4], gap: [2, 2], grid: {...box.subGrid.grid, maxRows: 2.75}},
-    } satisfies GroupRow;
+    } satisfies ContainerRow;
     const options = {
         layout: [
             ...[{...child, containerId: 'inner', x: 0.5, y: 0.5, h: 1.5}],
@@ -130,7 +130,7 @@ test('public reflow validates incoming membership and preserves valid nested fra
         options.newLayoutItem,
     ]);
     expect(JSON.stringify(options)).toBe(before);
-    expect(groupRows(options.layout)[0].subGrid.grid.maxRows).toBeUndefined();
+    expect(containerRows(options.layout)[0].subGrid.grid.maxRows).toBeUndefined();
     expect(() =>
         DashKitGridStack.reflowLayout({
             ...options,
@@ -157,7 +157,7 @@ test('nested setItem normalizes legitimate infinite plugin defaults before reflo
         options: {updateLayout: []},
     });
     expect(next.layout.at(-1)).toMatchObject({x: 0, y: 0, w: 12, h: 2, containerId: 'box'});
-    expect(groupRows(next.layout)).toEqual(groupRows(config.layout));
+    expect(containerRows(next.layout)).toEqual(containerRows(config.layout));
 });
 
 // Critical: yes. Helpers generate saved geometry; overlapping containers can hide existing content.
@@ -169,7 +169,7 @@ test('append and reflow treat empty and occupied sibling containers as immutable
         groups: groups('vertical'),
     });
     expect(added.layout.at(-1)).toMatchObject({x: 0, y: 6, w: 4, h: 2});
-    expect(groupRows(added.layout)).toEqual([box]);
+    expect(containerRows(added.layout)).toEqual([box]);
     const layout = [
         {i: 'child', containerId: 'box', x: 0, y: 0, w: 4, h: 2},
         {i: 'outside', x: 0, y: 10, w: 4, h: 2},
@@ -191,7 +191,7 @@ test('append and reflow treat empty and occupied sibling containers as immutable
 test.each(['vertical', 'horizontal'] as const)(
     '%s setItem keeps new-item priority and canonical saved order',
     (compactType) => {
-        const original: Config = withGroupRows({
+        const original: Config = withContainerRows({
             ...config,
             items: [{id: 'old', type, namespace: 'default', data: {}}],
             layout: [{i: 'old', x: 0, y: 0, w: 4, h: 2}],
@@ -211,7 +211,7 @@ test.each(['vertical', 'horizontal'] as const)(
 
 // Critical: yes. No-space insertion must not persist an overflowed second row.
 test('finite nowrap insertion budgets sibling widgets and containers and rejects a full row', () => {
-    const full = withGroupRows({...config}, [{...box, w: 12}]);
+    const full = withContainerRows({...config}, [{...box, w: 12}]);
     const input = JSON.stringify(full);
     expect(() =>
         DashKitGridStack.setItem({
@@ -221,14 +221,14 @@ test('finite nowrap insertion budgets sibling widgets and containers and rejects
         }),
     ).toThrow('no space');
     expect(JSON.stringify(full)).toBe(input);
-    const available = withGroupRows({...config}, [{...box, w: 9}]);
+    const available = withContainerRows({...config}, [{...box, w: 9}]);
     const next = DashKitGridStack.setItem({
         config: available,
         item: {type, data: {}},
         groups: groups('horizontal-nowrap'),
     });
     expect(next.layout.at(-1)).toMatchObject({x: 9, y: 0, w: 3, h: 2});
-    expect(groupRows(next.layout)).toEqual(groupRows(available.layout));
+    expect(containerRows(next.layout)).toEqual(containerRows(available.layout));
 });
 
 // Critical: yes. Both static interfaces must reject references to missing containers.
@@ -266,7 +266,7 @@ test.each([DashKit, DashKitGridStack])(
     },
 );
 
-// Plugin defaults must never become membership; explicit membership must refer to a saved group.
+// Plugin defaults must never become membership; explicit membership must refer to a saved container.
 test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', (y) => {
     const nestedType = `${type}-legacy-default-${y}`;
     DashKit.reloadPlugins({
@@ -274,7 +274,7 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
         renderer: () => null,
         defaultLayout: {w: 1, h: 1, y, containerId: 'box'},
     });
-    const flat = withGroupRows({...config});
+    const flat = withContainerRows({...config});
     const item = {type: nestedType, data: {}};
     const before = JSON.stringify({flat, item});
 
@@ -303,7 +303,7 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
 test.each([undefined, 2, 100])(
     'nested static admission respects physical and configured maxRows %s',
     (maxRows) => {
-        const nested = withGroupRows({...config}, [
+        const nested = withContainerRows({...config}, [
             {
                 ...box,
                 h: 4,
@@ -312,7 +312,7 @@ test.each([undefined, 2, 100])(
                     gap: [0, 6],
                     grid: {...box.subGrid.grid, maxRows},
                 },
-            } satisfies GroupRow,
+            } satisfies ContainerRow,
         ]);
         const grid: DashKitGroup[] = [
             {gridProperties: () => ({cols: 12, rowHeight: 18, margin: [0, 2], compactType: null})},
@@ -325,7 +325,7 @@ test.each([undefined, 2, 100])(
             item: {type, data: {}, layout: {x: 0, y: 0, w: 2, h: limit, containerId: 'box'}},
         });
         expect(added.layout.at(-1)?.h).toBe(limit);
-        expect(groupRows(added.layout)).toEqual(groupRows(nested.layout));
+        expect(containerRows(added.layout)).toEqual(containerRows(nested.layout));
         expect(() =>
             DashKitGridStack.setItem({
                 config: nested,
@@ -351,12 +351,12 @@ test.each([undefined, 2, 100])(
             DashKitGridStack.reflowLayout({
                 layout: [
                     ...[{i: 'invalid', x: 0, y: 1, w: 2, h: limit, containerId: 'box'}],
-                    ...groupRows(nested.layout),
+                    ...containerRows(nested.layout),
                 ],
                 groups: grid,
             }),
         ).toThrow('exceeds its container content bounds');
-        expect(nested.layout).toEqual(groupRows(nested.layout));
+        expect(nested.layout).toEqual(containerRows(nested.layout));
     },
 );
 
@@ -364,13 +364,13 @@ test.each([undefined, 2, 100])(
 test.each([undefined, 'box', 'inner'])(
     'reflow and setItem preserve sub-unit saved geometry in %s without mutating callers',
     (containerId) => {
-        const containers: GroupRow[] = [
+        const containers: ContainerRow[] = [
             {...box, x: 0, y: 0, w: 6, h: 6},
-            {...box, i: 'inner', containerId: 'box', x: 6, y: 0, w: 6, h: 4} satisfies GroupRow,
+            {...box, i: 'inner', containerId: 'box', x: 6, y: 0, w: 6, h: 4} satisfies ContainerRow,
         ];
         const fraction = {i: 'fraction', x: 11.5, y: 0.5, w: 0.5, h: 0.5, containerId};
         const untouched = {i: 'untouched', x: 8, y: 8, w: 2, h: 2};
-        const document: Config = withGroupRows(
+        const document: Config = withContainerRows(
             {
                 ...config,
                 items: ['fraction', 'untouched'].map((id) => ({
@@ -405,7 +405,7 @@ test.each([undefined, 'box', 'inner'])(
         });
         expect(next.layout.slice(0, -1)).toEqual(document.layout);
         expect(next.layout.at(-1)).toMatchObject({x: 8, y: 12, w: 1, h: 1});
-        expect(groupRows(next.layout)).toEqual(containers);
+        expect(containerRows(next.layout)).toEqual(containers);
         expect(next.items.slice(0, -1)).toEqual(document.items);
         expect(JSON.stringify(document)).toBe(input);
         expect(incoming).toEqual({i: 'incoming', x: 8, y: 12, w: 1, h: 1});
@@ -430,10 +430,10 @@ test('fractional geometry fits a container with less than one row of physical ca
             ...box,
             h: 0.75,
             subGrid: {...box.subGrid, grid: {...box.subGrid.grid, rowHeight: 40}},
-        } satisfies GroupRow,
+        } satisfies ContainerRow,
     ];
     const layout = [{i: 'fraction', containerId: 'box', x: 11.5, y: 0.25, w: 0.5, h: 0.5}];
-    const document: Config = withGroupRows(
+    const document: Config = withContainerRows(
         {...config, layout, items: [{id: 'fraction', type, namespace: 'default', data: {}}]},
         containers,
     );
@@ -447,13 +447,13 @@ test('fractional geometry fits a container with less than one row of physical ca
         item: {type, data: {}, layout: {x: 0, y: 2, w: 1, h: 1}},
     });
     expect(next.layout[0]).toEqual(layout[0]);
-    expect(groupRows(next.layout)).toEqual(containers);
+    expect(containerRows(next.layout)).toEqual(containers);
     expect(JSON.stringify(document)).toBe(before);
 });
 
 // Critical: yes. Rollback must keep widgets accessible and preserve saved data until an edit.
 test('RGL appends nested widgets after the root widgets', () => {
-    const nested = withGroupRows(
+    const nested = withContainerRows(
         {
             ...config,
             items: ['root', 'a', 'b'].map((id) => ({id, type, data: {}, namespace: 'default'})),
