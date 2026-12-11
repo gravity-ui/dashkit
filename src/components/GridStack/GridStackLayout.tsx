@@ -52,6 +52,7 @@ interface Host {
     container?: boolean;
     lastRecord?: GridRecord;
     dragObserver?: MutationObserver;
+    itemSize?: {width: number; height: number};
 }
 interface GridRecord {
     grid: DashKitNativeGrid;
@@ -305,12 +306,16 @@ class GridStackCanvas extends React.PureComponent {
             ? resolveLayout(this.context.layout).rows
             : this.resolvedLayout.rows;
         const propertiesByGrid = new Map<string, GridProperties>();
-        for (const key of this.grids.keys()) {
+        for (const [key, record] of this.grids) {
             if (
                 !key.startsWith('container:') ||
                 this.resolvedLayout.containers.some(({id}) => key === `container:${id}`)
             ) {
-                propertiesByGrid.set(key, this.getProperties(key));
+                const properties = this.getProperties(key);
+                propertiesByGrid.set(
+                    key,
+                    isEqual(properties, record.properties) ? record.properties : properties,
+                );
             }
         }
         const portals = configItems.map((item) => this.renderItem(item, propertiesByGrid));
@@ -2044,6 +2049,16 @@ class GridStackCanvas extends React.PureComponent {
             }
         }
     };
+    private onItemFocus = (item: ConfigItem) => {
+        this.hosts.get(item.id)?.el.classList.add('dashkit-grid-item_is-focused');
+        this.context.onItemFocus?.(item);
+    };
+
+    private onItemBlur = (item: ConfigItem) => {
+        this.hosts.get(item.id)?.el.classList.remove('dashkit-grid-item_is-focused');
+        this.context.onItemBlur?.(item);
+    };
+
     private renderItem(
         item: ConfigItem,
         propertiesByGrid: Map<string, GridProperties>,
@@ -2059,6 +2074,9 @@ class GridStackCanvas extends React.PureComponent {
         const active = this.active?.id === item.id ? this.active : undefined;
         const {width, height} = active && !active.resize ? active : measured;
         const props = propertiesByGrid.get(host.key) || record.properties;
+        if (host.itemSize?.width !== width || host.itemSize.height !== height) {
+            host.itemSize = {width, height};
+        }
         if (!this.pluginCallbacks.has(item.id)) {
             this.pluginCallbacks.set(item.id, (value) => {
                 if (value) {
@@ -2085,7 +2103,7 @@ class GridStackCanvas extends React.PureComponent {
                     .map(([name]) => name)
                     .join(' ')}
                 item={item}
-                style={{width, height}}
+                style={host.itemSize}
                 fillParent
                 layoutTransform={
                     props.useCSSTransforms === false
@@ -2101,14 +2119,8 @@ class GridStackCanvas extends React.PureComponent {
                 noOverlay={props.noOverlay ?? this.context.noOverlay}
                 focusable={this.context.focusable}
                 withCustomHandle={Boolean(this.context.draggableHandleClassName)}
-                onItemFocus={(focusedItem) => {
-                    host.el.classList.add('dashkit-grid-item_is-focused');
-                    this.context.onItemFocus?.(focusedItem);
-                }}
-                onItemBlur={(blurredItem) => {
-                    host.el.classList.remove('dashkit-grid-item_is-focused');
-                    this.context.onItemBlur?.(blurredItem);
-                }}
+                onItemFocus={this.onItemFocus}
+                onItemBlur={this.onItemBlur}
                 onItemMountChange={this.context.onItemMountChange}
                 onItemRender={this.context.onItemRender}
                 data-dashkit-grid-cols={String(props.cols)}

@@ -137,7 +137,12 @@ export class DashKitNativeGrid extends NativeBase {
         if (!props) {
             return super._updateContainerHeight();
         }
-        if (this.engine && !this.engine.batchMode) {
+        // Restore flushes positions and height once after all nodes are in place.
+        if (
+            this.engine &&
+            !this.engine.batchMode &&
+            !(this.engine instanceof DashKitEngine && this.engine.restoring)
+        ) {
             const bottom = this.engine.nodes.reduce(
                 (max, node) =>
                     Math.max(max, requireValue(node.y, 'node.y') + requireValue(node.h, 'node.h')),
