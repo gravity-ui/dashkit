@@ -290,16 +290,25 @@ test('[legacy] rollback puts nested widgets in one grid and saves a flat layout 
     expect(a.x).toBeCloseTo(b.x);
     expect(a.width).toBeCloseTo(checked(await grid.boundingBox()).width);
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
-    expect((await saved()).layout).toContainEqual(
-        expect.objectContaining({i: 'a', containerId: 'box'}),
-    );
+    const initial = await saved();
+    expect(initial.layout).toContainEqual(expect.objectContaining({i: 'a', containerId: 'box'}));
 
     const x = b.x + b.width / 2;
     const y = b.y + b.height / 2;
+    const deltaY = b.height * 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x, y + b.height * 2, {steps: 8});
-    await page.mouse.up();
+    try {
+        await expect(grid.locator('.react-grid-placeholder')).toBeVisible();
+        // RGL adds each delta to its committed drag position. Use one move and wait for the preview.
+        await page.mouse.move(x, y + deltaY);
+        await expect
+            .poll(async () => checked(await second.boundingBox()).y)
+            .toBeCloseTo(b.y + deltaY);
+        expect(await saved()).toEqual(initial);
+    } finally {
+        await page.mouse.up();
+    }
     await expect
         .poll(async () => (await saved()).layout)
         .toEqual([
