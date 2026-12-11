@@ -433,7 +433,7 @@ export class DashKitEngine extends EngineBase {
         ) {
             return false;
         }
-        const clone = new DashKitEngine({column: this.column, mode: 'float'});
+        const clone = new DashKitEngine({column: this.column, mode: this.mode});
         clone.layoutPolicy = this.layoutPolicy;
         clone.nodes = this.nodes
             .filter((entry) => !input.id || entry.id !== input.id)

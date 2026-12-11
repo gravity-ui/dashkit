@@ -76,6 +76,10 @@ export function getLayoutPolicy(properties: ReactGridLayoutProps): LayoutPolicy 
     };
 }
 
+export function getGridStackMode({compactType, allowOverlap}: LayoutPolicy): 'top' | 'float' {
+    return compactType === 'vertical' && !allowOverlap ? 'top' : 'float';
+}
+
 export function validateNestedLayout(
     {rows, containers}: ReturnType<typeof resolveLayout>,
     defaults: ReactGridLayoutProps,

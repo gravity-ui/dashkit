@@ -36,7 +36,7 @@ import {
     validateGridStackGeometry,
     visibleGeometry,
 } from './geometry';
-import {getGridProperties, getLayoutPolicy} from './grid-properties';
+import {getGridProperties, getGridStackMode, getLayoutPolicy} from './grid-properties';
 import type {GridProperties} from './grid-properties';
 import {requireValue} from './invariants';
 import {DashKitNativeGrid} from './native-grid';
@@ -572,7 +572,7 @@ class GridStackCanvas extends React.PureComponent {
             column: properties.cols,
             cellHeight: properties.rowHeight + properties.margin[1],
             margin: 0,
-            mode: 'float',
+            mode: getGridStackMode(getLayoutPolicy(properties)),
             animate: false,
             auto: false,
             engineClass: DashKitEngine,
@@ -1157,6 +1157,17 @@ class GridStackCanvas extends React.PureComponent {
         record.root.style.width = `${Math.max(0, width - 2 * paddingX + gapX)}px`;
         const {engine} = record;
         engine.layoutPolicy = getLayoutPolicy(properties);
+        const mode = getGridStackMode(engine.layoutPolicy);
+        if (engine.mode !== mode) {
+            const restoring = engine.restoring;
+            engine.restoring = true;
+            try {
+                engine.mode = mode;
+            } finally {
+                engine.restoring = restoring;
+            }
+        }
+        record.grid.opts.mode = mode;
         engine.column = properties.cols;
         engine.maxRow = Number.isFinite(properties.maxRows)
             ? requireValue(properties.maxRows, 'properties.maxRows')

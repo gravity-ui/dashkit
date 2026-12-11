@@ -728,6 +728,12 @@ for (const engine of ['legacy', 'gridstack'] as const) {
             await expect
                 .poll(async () => (await positions()).text.y)
                 .toBeGreaterThan(initial.text.y);
+            await expect
+                .poll(async () => {
+                    const {b, c, text} = await positions();
+                    return Math.min(b.y, c.y) - (text.y + text.height);
+                })
+                .toBeGreaterThanOrEqual(0);
             await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
             await page.mouse.move(x + 40, y);
             await expect.poll(width).toBeLessThan(initialWidth + 90);
