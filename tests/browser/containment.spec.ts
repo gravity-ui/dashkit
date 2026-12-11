@@ -4,8 +4,8 @@ import type {Page} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
-import {checked, storyUrl, test} from './fixtures';
 import {containerRows} from './container-fixture';
+import {checked, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 // Critical: yes. Native edits must preserve saved geometry and a usable editor.
 function containment(page: Page) {
