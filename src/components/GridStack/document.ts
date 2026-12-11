@@ -39,13 +39,6 @@ export function validateConfig(config: Config, groups?: DashKitGroup[]) {
         fail('config items and layout must be arrays');
     }
 
-    if (
-        ('containers' in config && config.containers !== undefined) ||
-        ('layoutVersion' in config && config.layoutVersion !== undefined)
-    ) {
-        fail('nested documents must describe groups with subGrid in layout');
-    }
-
     const items = getAllConfigItems(config);
 
     validateIds(getItemIds(items));

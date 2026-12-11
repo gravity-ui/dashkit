@@ -102,9 +102,6 @@ export class DashKit extends DashKitBase<GridLayout> {
                 ? {x: 0, y: Infinity, w: Infinity, h: Infinity}
                 : registerManager.getItem(setItem.type).defaultLayout;
             const layout = {...defaults, ...inputLayout};
-            if (defaults.containerId && !inputLayout?.containerId) {
-                throw new Error('DashKit: a plugin default cannot select a layout container');
-            }
             if (document) {
                 const owner = getGridKey(layout);
                 const properties = getGridProperties(
