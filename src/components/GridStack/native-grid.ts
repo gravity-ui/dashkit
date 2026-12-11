@@ -35,6 +35,7 @@ type NativeInternals = {
     placeholder: GridItemHTMLElement;
     _extraDragRow?: number;
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement): void;
+    _sortDom(): GridStack;
     _updateContainerHeight(): GridStack;
     _writePosAttr(el: GridItemHTMLElement, node: GridStackNode): GridStack;
     _onStartMoving(
@@ -106,6 +107,11 @@ export class DashKitNativeGrid extends NativeBase {
             this._extraDragRow = 0;
             this._updateContainerHeight();
         }
+    }
+
+    _sortDom() {
+        // In overlap grids, saved item order defines stacking.
+        return this.properties?.().allowOverlap ? this : super._sortDom();
     }
 
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement) {
