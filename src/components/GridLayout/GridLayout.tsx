@@ -1,11 +1,14 @@
 import React from 'react';
 
+import isFunction from 'lodash/isFunction';
+import isObject from 'lodash/isObject';
+import isString from 'lodash/isString';
 import type {DragOverEvent} from 'react-grid-layout';
 
 import type {PluginRef, PluginWidgetProps, ReactGridLayoutProps} from 'src/typings';
 
 import {COMPACT_TYPE_HORIZONTAL_NOWRAP, DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants';
-import type {DashKitCtxShape} from '../../context';
+import type {DashKitContextValue} from '../../context';
 import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout, DraggedOverItem} from '../../shared';
 import {resolveLayoutGroup} from '../../utils';
@@ -28,24 +31,25 @@ const hasPluginId = (value: PluginRef): value is {props: {id: string}} => {
     return (
         value !== null &&
         'props' in value &&
-        typeof value.props === 'object' &&
-        value.props !== null &&
+        isObject(value.props) &&
+        !isFunction(value.props) &&
         'id' in value.props &&
-        typeof value.props.id === 'string'
+        !isObject(value.props.id) &&
+        isString(value.props.id)
     );
 };
 
 export default class GridLayout extends React.PureComponent<GridLayoutProps, GridLayoutState> {
     static contextType = DashKitContext;
-    context!: DashKitCtxShape;
+    context!: DashKitContextValue;
 
     private _pluginsRefs = new Map<string, PluginRef>();
 
     private _memoForwardedPluginRef = new Map<string, (pluginRef: PluginRef) => void>();
-    private _memoGroupsProps: Record<string, Partial<ReactGridLayoutProps>> = {};
-    private _memoGroupsLayouts: Record<string, MemoGroupLayout> = {};
-    private _memoCallbacksForGroups: Record<string, GroupCallbacks> = {};
-    private _memoGroupsItems: Record<string, ConfigItem[]> = {};
+    private _memoGroupsProps: Record<string, Partial<ReactGridLayoutProps>> = Object.create(null);
+    private _memoGroupsLayouts: Record<string, MemoGroupLayout> = Object.create(null);
+    private _memoCallbacksForGroups: Record<string, GroupCallbacks> = Object.create(null);
+    private _memoGroupsItems: Record<string, ConfigItem[]> = Object.create(null);
 
     private _sharedDragRef: React.MutableRefObject<{
         isDragging: boolean;
@@ -64,7 +68,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     private _lastReloadAt?: number;
     private _parendDragNode: HTMLElement | null = null;
 
-    constructor(props: GridLayoutProps, context: DashKitCtxShape) {
+    constructor(props: GridLayoutProps, context: DashKitContextValue) {
         super(props, context);
         this.state = {
             isDragging: false,
@@ -126,15 +130,12 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             return;
         }
 
-        const correspondedLayoutItemIndex = layout.findIndex(
-            (layoutItem) => layoutItem.i === widgetId,
-        );
+        const entry = layout.find(({i}) => i === widgetId);
+        if (!entry) {
+            return;
+        }
 
-        memorizeOriginalLayout(
-            widgetId,
-            {...layout[correspondedLayoutItemIndex]},
-            adjustedWidgetLayout,
-        );
+        memorizeOriginalLayout(widgetId, {...entry}, adjustedWidgetLayout);
     };
 
     get pluginsRefs(): PluginRef[] {
@@ -223,6 +224,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
     ) => {
         // Return stable ref to prevent useMemo invalidation when properties are shallowly equal.
         const prevProperties = this._memoGroupsProps[group];
+        // SAFETY: The keys are enumerated from the supplied grid properties.
         const keysNext = Object.keys(nextProperties) as Array<keyof ReactGridLayoutProps>;
         const stableProperties =
             prevProperties &&
@@ -279,20 +281,14 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         );
 
         const newItemsLayoutById = newLayout.reduce<Record<string, ConfigLayout>>((memo, item) => {
-            const parent = itemsByGroup[item.i]?.parent;
-            memo[item.i] = {...item};
-
-            if (parent) {
-                memo[item.i].parent = parent;
-            }
+            const saved = itemsByGroup[item.i];
+            memo[item.i] = saved ? {...saved, ...item} : {...item};
             return memo;
         }, {});
 
         return renderLayout.map((currentItem) => {
-            const itemParent = resolveLayoutGroup(itemsByGroup[currentItem.i]);
-
-            if (itemParent === group) {
-                return newItemsLayoutById[currentItem.i];
+            if (resolveLayoutGroup(currentItem) === group) {
+                return newItemsLayoutById[currentItem.i] ?? currentItem;
             }
 
             return currentItem;
@@ -377,6 +373,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
                 return;
             }
 
+            // SAFETY: React Grid Layout may send a React mouse event containing the original MouseEvent.
             let {offsetX, offsetY} =
                 (e as MouseEvent & {nativeEvent?: MouseEvent}).nativeEvent || {};
             if (offsetX === undefined || offsetY === undefined) {
@@ -799,12 +796,14 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
         const id = TEMPORARY_ITEM_ID;
         const {type} = temporaryLayout.dragProps;
+        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- The legacy placeholder renderer receives an undefined namespace.
+        const item = {id, type, data: {}} as ConfigItem;
 
         return (
             <GridItem
                 key={id}
                 id={id}
-                item={{id, type, data: {}} as ConfigItem}
+                item={item}
                 layout={temporaryLayout.data}
                 adjustWidgetLayout={this.adjustWidgetLayout}
                 isDragging={this.state.isDragging}
@@ -825,7 +824,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         const {registerManager} = this.context;
         const {currentDraggingElement, draggedOverGroup, isDragging, isDraggedOut} = this.state;
 
-        const hasOwnGroupProperties = typeof groupGridProperties === 'function';
+        const hasOwnGroupProperties = isFunction(groupGridProperties);
         const properties = hasOwnGroupProperties
             ? groupGridProperties({...registerManager.gridLayout})
             : registerManager.gridLayout;
@@ -886,25 +885,24 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
         const defaultRenderLayout: ConfigLayout[] = [];
         const defaultRenderItems: ConfigItem[] = [];
-        const layoutMap: Record<string, string> = {};
+        const layoutMap: Record<string, string> = Object.create(null);
 
-        const groupedLayout = this.getActiveLayout().reduce<Record<string, ConfigLayout[]>>(
-            (memo, item) => {
-                if (item.parent) {
-                    if (!memo[item.parent]) {
-                        memo[item.parent] = [];
-                    }
-
-                    memo[item.parent].push(item);
-                    layoutMap[item.i] = item.parent;
-                } else {
-                    defaultRenderLayout.push(item);
+        const activeLayout = this.getActiveLayout();
+        const groupedLayout = activeLayout.reduce<Record<string, ConfigLayout[]>>((memo, item) => {
+            const owner = resolveLayoutGroup(item);
+            if (owner === DEFAULT_GROUP) {
+                defaultRenderLayout.push(item);
+            } else {
+                if (!memo[owner]) {
+                    memo[owner] = [];
                 }
 
-                return memo;
-            },
-            {},
-        );
+                memo[owner].push(item);
+                layoutMap[item.i] = owner;
+            }
+
+            return memo;
+        }, Object.create(null));
 
         const itemsByGroup = this.context.configItems.reduce<Record<string, ConfigItem[]>>(
             (memo, item) => {
@@ -920,7 +918,7 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
 
                 return memo;
             },
-            {},
+            Object.create(null),
         );
 
         if (groups) {
@@ -956,7 +954,12 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             });
         } else {
             const stableDefaultItems = this.getMemoGroupItems(DEFAULT_GROUP, defaultRenderItems);
-            return this.renderGroup(DEFAULT_GROUP, defaultRenderLayout, stableDefaultItems);
+            return this.renderGroup(
+                DEFAULT_GROUP,
+                defaultRenderLayout,
+                stableDefaultItems,
+                undefined,
+            );
         }
     }
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type {Config} from '../../src/shared';
 
 import {boundary, strictLifecycle} from './boundary-utils';
+import {containerRows} from './container-fixture';
 import {checked, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 test('subtree admission, undo, cancellation and nested palette', async ({page, evidence}) => {
@@ -23,21 +24,30 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
     });
     const inside = await snapshot();
     assert.equal(
-        checked(checked(inside.config.containers).find(({id}) => id === 'small')).parent,
-        'right',
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'small')).parent,
+        undefined,
     );
     assert.equal(
-        checked(checked(inside.config.containers).find(({id}) => id === 'small')).containerId,
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'small')).containerId,
         'target',
     );
     assert.equal(
-        checked(checked(inside.config.containers).find(({id}) => id === 'twig')).parent,
-        'right',
+        checked(containerRows(inside.config.layout).find(({i}) => i === 'twig')).containerId,
+        'small',
     );
-    assert(inside.config.layout.every(({parent}) => parent === 'right'));
+    assert.equal(inside.config.layout.find(({i}) => i === 'target')?.parent, 'right');
+    assert(
+        inside.config.layout
+            .filter(({containerId}) => containerId)
+            .every(({parent}) => parent === undefined),
+    );
     assert.deepEqual(
-        inside.config.layout.map(({i, x, y, w, h, containerId}) => ({i, x, y, w, h, containerId})),
-        before.config.layout.map(({i, x, y, w, h, containerId}) => ({i, x, y, w, h, containerId})),
+        inside.config.layout
+            .filter(({subGrid}) => !subGrid)
+            .map(({i, x, y, w, h, containerId}) => ({i, x, y, w, h, containerId})),
+        before.config.layout
+            .filter(({subGrid}) => !subGrid)
+            .map(({i, x, y, w, h, containerId}) => ({i, x, y, w, h, containerId})),
     );
     assert.deepEqual(
         inside.widgets.map(({id, instance}) => [id, instance]),
@@ -65,29 +75,30 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
     });
     const outside = await snapshot();
     assert.equal(
-        checked(checked(outside.config.containers).find(({id}) => id === 'small')).parent,
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'small')).parent,
         'left',
     );
     assert.equal(
-        checked(checked(outside.config.containers).find(({id}) => id === 'small')).containerId,
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'small')).containerId,
         undefined,
     );
     assert.equal(
-        checked(checked(outside.config.containers).find(({id}) => id === 'twig')).parent,
-        'left',
+        checked(containerRows(outside.config.layout).find(({i}) => i === 'twig')).containerId,
+        'small',
     );
-    assert(outside.config.layout.every(({parent}) => parent === 'left'));
     assert.deepEqual(
-        outside.config.layout,
-        before.config.layout.map((entry) => {
-            const layout: Config['layout'][number] & {
-                minW?: number;
-                minH?: number;
-            } = {...entry};
-            delete layout.minW;
-            delete layout.minH;
-            return layout;
-        }),
+        outside.config.layout.filter(({subGrid}) => !subGrid),
+        before.config.layout
+            .filter(({subGrid}) => !subGrid)
+            .map((entry) => {
+                const layout: Config['layout'][number] & {
+                    minW?: number;
+                    minH?: number;
+                } = {...entry};
+                delete layout.minW;
+                delete layout.minH;
+                return layout;
+            }),
     );
     assert.equal(outside.events, 'Events: 3');
     for (const destination of [
@@ -104,10 +115,9 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
         // Rejected destinations retain membership; release still commits the valid source preview.
         const expected = {
             ...current.config,
-            containers: checked(current.config.containers).map((container) => ({
-                ...container,
-                ...preview[container.id],
-            })),
+            layout: current.config.layout.map((row) =>
+                row.subGrid ? {...row, ...preview[row.i]} : row,
+            ),
         };
         assert.deepEqual(applied.config, expected);
         const changed = JSON.stringify(expected) !== JSON.stringify(current.config);
@@ -152,15 +162,18 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
         y: readyRect.bottom - 12 + 20,
     });
     const nextGesture = await snapshot();
-    const oldSmall = checked(rejected.config.containers).find(({id}) => id === 'small');
-    const nextSmall = checked(nextGesture.config.containers).find(({id}) => id === 'small');
+    const oldSmall = containerRows(rejected.config.layout).find(({i}) => i === 'small');
+    const nextSmall = containerRows(nextGesture.config.layout).find(({i}) => i === 'small');
     assert.equal(
         checked(nextSmall).x,
         Math.min(checked(oldSmall).x + 35, checked(left).width - checked(oldSmall).w),
     );
     assert.equal(checked(nextSmall).y, checked(oldSmall).y + 20);
     assert.equal(nextGesture.events, `Events: ${Number(rejected.events?.split(': ')[1]) + 1}`);
-    assert.deepEqual(nextGesture.config.layout, rejected.config.layout);
+    assert.deepEqual(
+        nextGesture.config.layout.filter(({i}) => i !== 'small'),
+        rejected.config.layout.filter(({i}) => i !== 'small'),
+    );
     assert.deepEqual(
         nextGesture.widgets.map(({id, instance}) => [id, instance]),
         rejected.widgets.map(({id, instance}) => [id, instance]),
@@ -212,12 +225,12 @@ test('subtree admission, undo, cancellation and nested palette', async ({page, e
         .getByRole('button', {name: '+ Widget', exact: true})
         .dragTo(nestedTarget, {targetPosition: {x: 150, y: 100}});
     const nestedCommit = await snapshot();
-    assert.equal(nestedCommit.config.items.length, 3);
+    assert.equal(nestedCommit.config.items.length, nestedBefore.config.items.length + 1);
     assert.equal(nestedCommit.events, nestedBefore.events);
     assert.equal(await page.locator('[data-qa="drop-count"]').textContent(), '1');
-    assert.deepEqual(nestedCommit.config.layout.slice(0, 2), nestedBefore.config.layout);
-    assert.equal(nestedCommit.config.layout[2].containerId, 'target');
-    assert.equal(nestedCommit.config.layout[2].parent, 'right');
+    assert.deepEqual(nestedCommit.config.layout.slice(0, -1), nestedBefore.config.layout);
+    assert.equal(nestedCommit.config.layout.at(-1)?.containerId, 'target');
+    assert.equal(nestedCommit.config.layout.at(-1)?.parent, undefined);
     assert.equal(await page.locator('[data-dashkit-id="__dropping-elem__"]').count(), 0);
     evidence.push({
         check: 'nested palette validator false and cancel leave no preview, membership/geometry or callback changes before one valid destination commit',
@@ -243,15 +256,15 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
     // Change the public mutable ref/CSS through the fixture while the native pointer stays down.
     await page
         .getByRole('button', {name: 'Ref2', exact: true})
-        .evaluate((el) => (el as HTMLElement).click());
+        .evaluate((el: HTMLElement) => el.click());
     await page.mouse.move(sx + 65, sy + 45);
     await frames();
     const nodePosition = () =>
-        page.locator('[data-dashkit-id="b"]').evaluate((el) => ({
-            x: (el as NativeElement).gridstackNode.x,
-            y: (el as NativeElement).gridstackNode.y,
-            w: (el as NativeElement).gridstackNode.w,
-            h: (el as NativeElement).gridstackNode.h,
+        page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => ({
+            x: el.gridstackNode.x,
+            y: el.gridstackNode.y,
+            w: el.gridstackNode.w,
+            h: el.gridstackNode.h,
         }));
     const live1 = await nodePosition();
     await page.mouse.move(sx + 105, sy + 65, {steps: 4});
@@ -271,15 +284,8 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
         liveAfter.widgets.map(({id, instance}) => [id, instance]),
         liveBefore.widgets.map(({id, instance}) => [id, instance]),
     );
-    assert.deepEqual(
-        Object.fromEntries(
-            (Object.keys(live2) as Array<keyof typeof live2>).map((key) => [
-                key,
-                checked(liveAfter.config.layout.find(({i}) => i === 'b'))[key],
-            ]),
-        ),
-        live2,
-    );
+    const {x, y, w, h} = checked(liveAfter.config.layout.find(({i}) => i === 'b'));
+    assert.deepEqual({x, y, w, h}, live2);
     evidence.push({
         check: 'live mutable scaleRef1->2 during active native drag converts later40x20 screen delta to20x10 units and commits once',
         liveBefore,
@@ -303,7 +309,7 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
     await page.mouse.move(lx + 45, ly + 35, {steps: 8});
     await page
         .getByRole('button', {name: 'Ref2', exact: true})
-        .evaluate((el) => (el as HTMLElement).click());
+        .evaluate((el: HTMLElement) => el.click());
     await page.mouse.move(lx + 65, ly + 45);
     await frames();
     const localRect = () =>
@@ -349,12 +355,12 @@ test('live scale continuation matches legacy geometry', async ({page, evidence})
 test('native StrictMode unmount disposes DD and grid', async ({page, evidence}) => {
     const {oldRoot, oldHost, ...snapshots} = await strictLifecycle(page);
     assert.equal(
-        await checked(oldRoot).evaluate((el) => (el as NativeElement).gridstack === undefined),
+        await checked(oldRoot).evaluate((el: NativeElement) => el.gridstack === undefined),
         true,
     );
     assert.equal(
         await checked(oldHost).evaluate(
-            (el) => !(el as NativeElement).ddElement?.ddDraggable && !el.isConnected,
+            (el: NativeElement) => !el.ddElement?.ddDraggable && !el.isConnected,
         ),
         true,
     );

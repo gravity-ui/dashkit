@@ -5,12 +5,25 @@ export interface AdditionalWidgetLayout {
     containerId?: string;
 }
 
+export type ConfigSubGrid = {
+    padding: [number, number, number, number];
+    gap: [number, number];
+    grid: {
+        cols: number | 'auto';
+        rowHeight: number;
+        compactType: 'vertical' | 'horizontal' | 'horizontal-nowrap' | null;
+        allowOverlap?: boolean;
+        maxRows?: number;
+    };
+};
+
 export interface ConfigLayout extends AdditionalWidgetLayout {
     i: string;
     h: number;
     w: number;
     x: number;
     y: number;
+    subGrid?: ConfigSubGrid;
 }
 
 export const CONFIG_LAYOUT_FIELDS = [
@@ -21,33 +34,36 @@ export const CONFIG_LAYOUT_FIELDS = [
     'y',
     'parent',
     'containerId',
+    'subGrid',
 ] as const satisfies ReadonlyArray<keyof ConfigLayout>;
 export type ConfigLayoutField = (typeof CONFIG_LAYOUT_FIELDS)[number];
 
 type ImpactType = 'allTabs' | 'asGroup' | 'selectedTabs' | 'currentTab';
 type ImpactTabsIds = string[] | null;
 
-export type ConfigItemGroup = {
+interface PluginConfigFields {
+    // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- Extensions are owned and interpreted by the plugin, not DashKit.
+    [key: string]: unknown;
+}
+
+export type ConfigItemGroup = PluginConfigFields & {
     id: string;
     defaults?: StringParams;
     namespace: string;
     impactType?: ImpactType;
     impactTabsIds?: ImpactTabsIds;
-    [key: string]: unknown;
 };
 
-export interface ConfigItemData {
+export interface ConfigItemData extends PluginConfigFields {
     _editActive?: boolean;
-    tabs?: {
+    tabs?: (PluginConfigFields & {
         id: string;
         isDefault?: boolean;
         params?: StringParams;
-        [key: string]: unknown;
-    }[];
+    })[];
     group?: ConfigItemGroup[];
     impactType?: Exclude<ImpactType, 'asGroup'>;
     impactTabsIds?: ImpactTabsIds;
-    [key: string]: unknown;
 }
 
 export interface ConfigItemDataWithTabs extends Omit<ConfigItemData, 'tabs'> {
@@ -88,8 +104,6 @@ export interface ConfigConnection {
 
 export interface Config {
     id?: string;
-    layoutVersion?: 2;
-    containers?: LayoutContainer[];
     salt: string;
     counter: number;
     items: ConfigItem[];
@@ -98,20 +112,3 @@ export interface Config {
     aliases: ConfigAliases;
     connections: ConfigConnection[];
 }
-
-/** Persisted nested layout. Runtime zone render functions remain in DashKitGroup. */
-export type LayoutContainer = Omit<ConfigLayout, 'i'> & {
-    id: string;
-    padding: [number, number, number, number];
-    gap: [number, number];
-    grid: {
-        cols: number;
-        rowHeight: number;
-        compactType: 'vertical' | 'horizontal' | 'horizontal-nowrap' | null;
-        allowOverlap?: boolean;
-        maxRows?: number;
-    };
-};
-
-/** Compatibility name for existing GridStack consumers. */
-export type GridStackContainer = LayoutContainer;

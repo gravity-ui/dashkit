@@ -6,7 +6,7 @@ import React from 'react';
 import {fireEvent, render} from '@testing-library/react';
 
 import {DashKitContext} from '../../../context/DashKitContext';
-import type {DashKitCtxShape} from '../../../context/DashKitContext';
+import type {DashKitContextValue} from '../../../context/DashKitContext';
 import type {ConfigItem} from '../../../shared';
 import type {PluginRef, PluginWidgetProps} from '../../../typings';
 import {RegisterManager} from '../../../utils/register-manager';
@@ -17,7 +17,7 @@ class Widget extends React.Component<PluginWidgetProps, {clicks: number}> {
     render() {
         return (
             <div>
-                <span>{this.props.data.text as string}</span>
+                <span>{String(this.props.data.text ?? '')}</span>
                 <button onClick={() => this.setState(({clicks}) => ({clicks: clicks + 1}))}>
                     Clicks {this.state.clicks}
                 </button>
@@ -55,7 +55,7 @@ function mountItem(isolateItemUpdates?: boolean) {
     registerManager.registerPlugin({type: item.type, renderer});
     const layout = [{i: item.id, x: 0, y: 0, w: 2, h: 2}];
     const settings = {autoupdateInterval: 0, silentLoading: false, isolateItemUpdates};
-    const context: DashKitCtxShape = {
+    const context: DashKitContextValue = {
         config: {salt: 'updates', counter: 1, items: [item], layout, aliases: {}, connections: []},
         editMode: false,
         context: {},
@@ -112,7 +112,7 @@ function mountItem(isolateItemUpdates?: boolean) {
 test('opt-in skips sibling layout changes with stable callbacks and preserves own data, state, params and geometry updates', () => {
     const {context, item, renderer, fixture, view, current} = mountItem(true);
     let next = context;
-    const update = (patch: Partial<DashKitCtxShape>) => {
+    const update = (patch: Partial<DashKitContextValue>) => {
         next = {...next, ...patch};
         view.rerender(fixture(next));
     };

@@ -1,6 +1,9 @@
+import isObject from 'lodash/isObject';
+import isString from 'lodash/isString';
+
 import {DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants/common';
-import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
-import type {Config, ConfigLayout, GridStackContainer} from '../../shared';
+import {getAllConfigItems} from '../../shared';
+import type {Config, ConfigItem, ConfigLayout, ConfigSubGrid} from '../../shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 function fail(message: string): never {
@@ -8,115 +11,136 @@ function fail(message: string): never {
 }
 const positive = (value: number) => Number.isFinite(value) && value > 0;
 
-export function validateConfig(config: Config, groups?: DashKitGroup[]) {
-    if (
-        !Array.isArray(config.items) ||
-        !Array.isArray(config.layout) ||
-        (config.containers !== undefined && !Array.isArray(config.containers))
-    ) {
-        fail('config items, layout and optional containers must be arrays');
-    }
-    const items = getAllConfigItems(config);
-    validateLayout(
-        config.layout,
-        config.containers,
-        groups,
-        items.flatMap((item) => [
-            item.id,
-            ...(item.data.tabs || []).map(({id}) => id),
-            ...(item.data.group || []).map(({id}) => id),
-        ]),
-    );
-    const layoutIds = new Set<string>();
-    config.layout.forEach((entry) => {
-        if (layoutIds.has(entry.i) || !items.some((item) => item.id === entry.i)) {
-            fail(`duplicate or unknown widget layout "${entry.i}"`);
-        }
-        layoutIds.add(entry.i);
-    });
+function getItemIds(items: ConfigItem[]) {
+    return items.flatMap((item) => [
+        item.id,
+        ...(item.data.tabs || []).map(({id}) => id),
+        ...(item.data.group || []).map(({id}) => id),
+    ]);
 }
 
-export function validateLayout(
-    layout: ConfigLayout[],
-    containerEntries: GridStackContainer[] = [],
-    groups?: DashKitGroup[],
-    itemIds = layout.map(({i}) => i),
-) {
-    const ids = new Set<string>();
-    const zones = new Set(groups?.map((group) => group.id || DEFAULT_GROUP) || [DEFAULT_GROUP]);
-    const addId = (id: string) => {
-        if (!id || ids.has(id) || id === TEMPORARY_ITEM_ID) {
+function validateIds(ids: string[]) {
+    const seen = new Set<string>();
+
+    for (const id of ids) {
+        if (!id || seen.has(id) || id === TEMPORARY_ITEM_ID) {
             fail(`duplicate or reserved id "${id}"`);
         }
-        ids.add(id);
-    };
-    itemIds.forEach(addId);
-    const containers = new Map(containerEntries.map((entry) => [entry.id, entry]));
-    containerEntries.forEach((container) => {
-        if (container.id === DEFAULT_GROUP || zones.has(container.id)) {
-            fail(`duplicate or reserved id "${container.id}"`);
+
+        seen.add(id);
+    }
+}
+
+export const hasNestedLayout = (layout: ConfigLayout[]) =>
+    layout.some(({containerId, subGrid}) => containerId !== undefined || subGrid !== undefined);
+
+export function validateConfig(config: Config, groups?: DashKitGroup[]) {
+    if (!Array.isArray(config.items) || !Array.isArray(config.layout)) {
+        fail('config items and layout must be arrays');
+    }
+
+    const items = getAllConfigItems(config);
+
+    validateIds(getItemIds(items));
+    const document = validateLayout(config.layout, groups);
+
+    const widgetIds = new Set(items.map(({id}) => id));
+    const configItemIds = new Set(config.items.map(({id}) => id));
+
+    for (const entry of config.layout) {
+        if (!(entry.subGrid ? configItemIds : widgetIds).has(entry.i)) {
+            fail(`unknown layout item "${entry.i}"`);
         }
-        addId(container.id);
+    }
+
+    return document;
+}
+
+function validateSubGrid(i: string, subGrid: ConfigSubGrid) {
+    const {padding, gap, grid} = subGrid;
+
+    if (
+        !Array.isArray(padding) ||
+        !Array.isArray(gap) ||
+        padding.length !== 4 ||
+        gap.length !== 2 ||
+        [...padding, ...gap].some((value) => !Number.isFinite(value) || value < 0)
+    ) {
+        fail(`container "${i}" needs finite, nonnegative padding and gap`);
+    }
+
+    if (
+        !grid ||
+        (grid.cols !== 'auto' && (!Number.isInteger(grid.cols) || !positive(grid.cols))) ||
+        !positive(grid.rowHeight) ||
+        (grid.maxRows !== undefined && !positive(grid.maxRows)) ||
+        ![null, 'vertical', 'horizontal', 'horizontal-nowrap'].includes(grid.compactType)
+    ) {
+        fail(`invalid grid settings for container "${i}"`);
+    }
+}
+
+function validateLayoutRows(layout: ConfigLayout[], groups?: DashKitGroup[]) {
+    const zones = new Set(groups?.map(({id}) => id || DEFAULT_GROUP) || [DEFAULT_GROUP]);
+
+    validateIds(layout.map(({i}) => i));
+
+    for (const entry of layout) {
+        const {i, subGrid, containerId, parent, x, y, w, h} = entry;
+
         if (
-            !Array.isArray(container.padding) ||
-            !Array.isArray(container.gap) ||
-            container.padding.length !== 4 ||
-            container.gap.length !== 2 ||
-            [...container.padding, ...container.gap].some(
-                (value) => !Number.isFinite(value) || value < 0,
-            )
+            ![x, y, w, h].every(Number.isFinite) ||
+            x < 0 ||
+            y < 0 ||
+            !positive(w) ||
+            !positive(h)
         ) {
-            fail(`container "${container.id}" needs finite, nonnegative padding and gap`);
+            fail(`invalid finite geometry for "${i}"`);
         }
-        if (!container.grid) {
-            fail(`invalid grid settings for container "${container.id}"`);
-        }
-        const {cols, rowHeight, compactType, maxRows} = container.grid;
+
         if (
-            !Number.isInteger(cols) ||
-            !positive(cols) ||
-            !positive(rowHeight) ||
-            (maxRows !== undefined && !positive(maxRows)) ||
-            ![null, 'vertical', 'horizontal', 'horizontal-nowrap'].includes(compactType)
+            containerId !== undefined &&
+            (!containerId || isObject(containerId) || !isString(containerId))
         ) {
-            fail(`invalid grid settings for container "${container.id}"`);
+            fail(`invalid containerId for "${i}"`);
         }
+
+        if (containerId && parent !== undefined) {
+            fail(`nested row "${i}" cannot also specify a root zone`);
+        }
+
+        if (!subGrid) {
+            continue;
+        }
+
+        if (i === DEFAULT_GROUP || zones.has(i)) {
+            fail(`duplicate or reserved id "${i}"`);
+        }
+
+        validateSubGrid(i, subGrid);
+    }
+}
+
+export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) {
+    validateLayoutRows(layout, groups);
+    return resolveLayout(layout);
+}
+
+export function applyLayoutUpdate(
+    layout: ConfigLayout[],
+    update: ConfigLayout[],
+    groups?: DashKitGroup[],
+) {
+    validateLayoutRows(update, groups);
+
+    const byId = new Map(update.map((row) => [row.i, row]));
+    return layout.map((row) => {
+        const updated = byId.get(row.i);
+        if (!updated) {
+            return row;
+        }
+        return {...row, ...updated};
     });
-    const geometry = (entry: Omit<ConfigLayout, 'i'>, id: string) => {
-        if (
-            ![entry.x, entry.y, entry.w, entry.h].every(Number.isFinite) ||
-            entry.x < 0 ||
-            entry.y < 0 ||
-            !positive(entry.w) ||
-            !positive(entry.h)
-        ) {
-            fail(`invalid finite geometry for "${id}"`);
-        }
-        if (
-            entry.containerId !== undefined &&
-            (typeof entry.containerId !== 'string' || !entry.containerId)
-        ) {
-            fail(`invalid containerId for "${id}"`);
-        }
-        const visited = new Set([id]);
-        let parent = entry.containerId;
-        while (parent) {
-            if (visited.has(parent)) {
-                fail(`cyclic container membership at "${id}"`);
-            }
-            visited.add(parent);
-            const container = containers.get(parent);
-            if (!container) {
-                fail(`unknown container "${parent}" for "${id}"; move its children before removal`);
-            }
-            if ((entry.parent || DEFAULT_GROUP) !== (container.parent || DEFAULT_GROUP)) {
-                fail(`inconsistent root zone for "${id}" and container "${parent}"`);
-            }
-            parent = container.containerId;
-        }
-    };
-    layout.forEach((entry) => geometry(entry, entry.i));
-    containerEntries.forEach((entry) => geometry(entry, entry.id));
 }
 
 export function validateGrid(props: ReactGridLayoutProps) {
@@ -139,74 +163,103 @@ export const getGridKey = (entry: {parent?: string; containerId?: string}) =>
 
 export const getGroupId = (key: string) => key.slice('zone:'.length);
 
-export function configIds(config: Config) {
-    return [...extractIdsFromConfig(config), ...(config.containers || []).map(({id}) => id)];
+export type ResolvedContainer = Omit<ConfigLayout, 'i' | 'subGrid'> &
+    Pick<ConfigSubGrid, 'padding' | 'gap'> & {
+        id: string;
+        grid: Omit<ConfigSubGrid['grid'], 'cols'> & {cols: number};
+    };
+
+type ResolvedLayout = {
+    rows: ConfigLayout[];
+    widgets: ConfigLayout[];
+    containers: ResolvedContainer[];
+};
+
+// Native grids need root membership and effective columns. Saved rows keep local membership.
+export function resolveLayout(layout: ConfigLayout[]): ResolvedLayout {
+    const hosts = new Map<string, ConfigLayout>();
+
+    for (const entry of layout) {
+        if (entry.subGrid) {
+            hosts.set(entry.i, entry);
+        }
+    }
+
+    const roots = new Map<string, string | undefined>();
+    const visiting = new Set<string>();
+
+    function getRoot(id: string): string | undefined {
+        if (roots.has(id)) {
+            return roots.get(id);
+        }
+
+        const host = hosts.get(id);
+
+        if (!host) {
+            fail(`unknown container "${id}"; move its children before removal`);
+        }
+
+        if (visiting.has(id)) {
+            fail(`cyclic container membership at "${id}"`);
+        }
+
+        visiting.add(id);
+        const root = host.containerId ? getRoot(host.containerId) : host.parent;
+        visiting.delete(id);
+        roots.set(id, root);
+
+        return root;
+    }
+
+    const widgets: ConfigLayout[] = [];
+    const containers: ResolvedContainer[] = [];
+    const rows = layout.map((entry) => {
+        const parent = entry.containerId ? getRoot(entry.containerId) : entry.parent;
+        const row = parent === entry.parent ? entry : {...entry, parent};
+
+        if (row.subGrid) {
+            const {i, subGrid, ...position} = row;
+            const {padding, gap, grid} = subGrid;
+            const cols = grid.cols === 'auto' ? Math.max(1, Math.round(row.w)) : grid.cols;
+            containers.push({...position, id: i, padding, gap, grid: {...grid, cols}});
+        } else {
+            widgets.push(row);
+        }
+
+        return row;
+    });
+    return {rows, widgets, containers};
 }
 
-// Project native positions as one document, retaining local coordinates when a subtree moves.
+export function projectLayoutRow(
+    entry: ConfigLayout,
+    current: Omit<ConfigLayout, 'i' | 'subGrid'>,
+): ConfigLayout {
+    const {parent, containerId, ...position} = current;
+    const {parent: _root, containerId: _owner, ...saved} = entry;
+    const next: ConfigLayout = {...saved, ...position};
+
+    if (containerId) {
+        next.containerId = containerId;
+    } else if (parent) {
+        next.parent = parent;
+    }
+
+    return next;
+}
+
 export function projectLayoutDocument(
     layout: ConfigLayout[],
-    containers: GridStackContainer[] | undefined,
-    readPosition: (id: string) => Omit<ConfigLayout, 'i'> | undefined,
+    readPosition: (id: string) => Omit<ConfigLayout, 'i' | 'subGrid'> | undefined,
 ) {
-    const project = <T extends Omit<ConfigLayout, 'i'>>(entry: T, id: string): T => {
-        const current = readPosition(id);
-        if (!current) {
-            return {...entry};
-        }
-        const next = {...entry, ...current};
-        if (!next.parent) {
-            delete next.parent;
-        }
-        if (!next.containerId) {
-            delete next.containerId;
-        }
-        return next;
-    };
-    const nextContainers = containers?.map((entry) => project(entry, entry.id));
-    const byId = new Map(nextContainers?.map((entry) => [entry.id, entry]));
-    nextContainers?.forEach((entryInput) => {
-        const entry = entryInput;
-        const visited = new Set([entry.id]);
-        let parent = entry.containerId;
-        while (parent) {
-            if (visited.has(parent)) {
-                fail(`cyclic container membership at "${entry.id}"`);
-            }
-            visited.add(parent);
-            const container = byId.get(parent);
-            if (!container) {
-                fail(`unknown container "${parent}" for "${entry.id}"`);
-            }
-            if (container.parent) {
-                entry.parent = container.parent;
-            } else {
-                delete entry.parent;
-            }
-            parent = container.containerId;
-        }
+    return layout.map((entry) => {
+        const current = readPosition(entry.i);
+
+        return current ? projectLayoutRow(entry, current) : entry;
     });
-    return {
-        containers: nextContainers,
-        layout: layout.map((entry) => {
-            const next = project(entry, entry.i);
-            if (next.containerId) {
-                const container = byId.get(next.containerId);
-                if (!container) {
-                    fail(`unknown container "${next.containerId}" for "${entry.i}"`);
-                }
-                if (container.parent) {
-                    next.parent = container.parent;
-                } else {
-                    delete next.parent;
-                }
-            }
-            return next;
-        }),
-    };
 }
 
-export function getContainerDescendants(id: string, containers: GridStackContainer[]) {
+export function getContainerDescendants(id: string, containers: ResolvedContainer[]) {
     const result = new Set([id]);
     for (let changed = true; changed; ) {
         changed = false;

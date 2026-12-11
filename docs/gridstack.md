@@ -15,20 +15,24 @@ The separate entry includes its required styles. Keep importing shared component
 
 ## Existing API
 
-The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` additionally accepts `containers` to resolve child-grid settings and treat sibling containers as fixed collision footprints. It returns widget layout only and leaves descriptors unchanged. New-item priority is independent of canonical saved order. `setItem` rejects insertion into a full horizontal-nowrap row. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
+The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` accepts the complete `layout` and returns all rows in saved order. It reflows widgets and treats container rows as fixed collision footprints. New-item priority is independent of canonical saved order. `setItem` rejects insertion into a full horizontal-nowrap row. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
 
 `config` remains controlled. Replace it to apply undo, redo or an external document; this does not emit a change event. Geometry is reconciled by widget ID, preserving a widget's React instance and ref when it changes zone or container. Reordering `config.items` changes desktop stacking within a grid; mobile `orderId` retains its existing meaning.
 
-The synchronous `change` event precedes `onChange`. Calling `event.preventDefault()` suppresses `onChange` and still advances the internal complete geometry baseline. A later parameter, copy or delete operation therefore uses the latest layout. Change events can include optional `containers` and `previousContainers`; an existing widget's membership patch can include `containerId`.
+The synchronous `change` event precedes `onChange`. Calling `event.preventDefault()` suppresses `onChange` and still advances the internal complete geometry baseline. A later parameter, copy or delete operation therefore uses the latest layout. The `layout` and `previousLayout` snapshots include container rows and widget rows. Use the complete snapshot to apply membership changes.
+
+Drag and resize callbacks return rows with the same ownership fields as the saved document. `group` identifies the gesture's source root zone. In `onDropDragOver`, the proposed item's `parent` still identifies the destination root zone for admission, including for a nested target.
 
 `onItemMountChange` and `onItemRender` describe plugin readiness. A layout event does not mean asynchronous content has finished rendering. Automatic widget height remains a visual adjustment; the original saved height is retained until an explicit resize or reset follows the existing DashKit contract. GridStack does not add lazy mount suppression to React plugins.
 
-For palette drops, `onDrop` includes optional `containers` alongside `newLayout` and `itemLayout`. They are one preview snapshot: preserve the container positions when adding the widget, including containers displaced by a root drop. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
+For palette drops, `newLayout` contains every existing layout row, including container rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
+
+In GridStack, `options.updateLayout` merges the supplied fields into each matching row. A subset leaves the other rows in saved order.
 
 ```tsx
-onDrop={({newLayout, containers, itemLayout, dragProps, commit}) => {
+onDrop={({newLayout, itemLayout, dragProps, commit}) => {
   setConfig(DashKitGridStack.setItem({
-    config: {...config, ...(containers ? {containers} : {})},
+    config,
     groups,
     item: {type: dragProps.type, data: {}, layout: itemLayout},
     options: {updateLayout: newLayout},
@@ -53,42 +57,51 @@ Ordinary auto-sized zones derive height from their content, gap and padding, inc
 
 ## Nested document format
 
-Flat configurations continue to work without migration. The shared `LayoutContainer` type describes a persisted container; `GridStackContainer` remains a compatible alias. Nesting adds fields without changing widget IDs, data or existing layout coordinates:
+Flat configurations continue to work without migration. To declare a container, add an ordinary entry in `items` and a row with the same ID and `subGrid` in `layout`.
 
 ```ts
 const nested = {
   ...config,
-  layoutVersion: 2,
-  containers: [
+  items: [
+    ...config.items,
+    {id: 'panel', type: 'container', namespace: 'default', data: {title: 'Overview'}},
+  ],
+  layout: [
+    ...config.layout.map((row) => {
+      if (row.i === 'chart') {
+        const {parent: _root, ...child} = row;
+        return {...child, containerId: 'panel', x: 0, y: 0, w: 6, h: 4};
+      }
+      return row;
+    }),
     {
-      id: 'panel',
+      i: 'panel',
       parent: 'slide',
       x: 20,
       y: 20,
-      w: 400,
-      h: 300,
-      padding: [12, 20, 24, 16], // top, right, bottom, left; CSS pixels
-      gap: [8, 6], // horizontal and vertical CSS pixels
-      grid: {
-        cols: 12,
-        rowHeight: 18,
-        compactType: null,
-        allowOverlap: false,
-        maxRows: 10,
+      w: 12,
+      h: 10,
+      subGrid: {
+        padding: [12, 20, 24, 16],
+        gap: [8, 6],
+        grid: {cols: 12, rowHeight: 18, compactType: null},
       },
     },
   ],
-  layout: config.layout.map((item) =>
-    item.i === 'chart'
-      ? {...item, parent: 'slide', containerId: 'panel', x: 0, y: 0, w: 6, h: 4}
-      : item,
-  ),
-};
+} satisfies Config;
 ```
 
-`parent` always identifies the root runtime zone. `containerId` identifies the immediate containing grid; x/y/w/h are local to that grid. A container can itself have `containerId`. Container padding has four independent sides and is separate from the child gap. Child grids inherit interaction flags and resize handles from their root zone; their persisted grid settings determine sizing, compaction, overlap and optional row bounds. Zone callbacks are not copied onto every nested grid. Contained child editing is bounded by the container’s usable height after padding and gap conversion; an optional `maxRows` can tighten that bound. The inferred bound is never saved, and valid fractional geometry is retained. Invalid native proposals are restored before a document transaction is emitted. Plugin autoheight is visual: nested height and its height constraints are capped to the remaining usable rows without changing the saved height or growing the parent; resetting restores the saved height.
+Use `parent` on a root row to select its runtime zone. Use `containerId` on a nested row to select its immediate container. Nested rows inherit the root zone through the container hierarchy. The coordinates belong to the immediate grid. Container rows are structural hosts, and their item data stays in the document. A container can itself have `containerId`.
 
-The component validates duplicate/reserved IDs, geometry, padding, gaps, missing membership, cycles and inconsistent root zones before applying a document. Invalid input throws an explanatory error. The measured geometry and snapshot projection also reject nonpositive usable content width/height or children exceeding their container bounds; padding does not silently enlarge a saved container. Remove or move a container's children explicitly before deleting it; removing a nonempty container does not silently delete its subtree. Pass a nested configuration to `DashKitGridStack`; the legacy component explicitly rejects it.
+The `groups` prop describes runtime root zones. An item hosts a child grid when its layout row has `subGrid`. The host application chooses the item type and its data.
+
+Set `subGrid.grid.cols` to `'auto'` for one column per rounded host width unit, with a minimum of one column. An accepted resize uses the new column count and preserves `'auto'` in the saved row.
+
+Container padding has four independent sides and is separate from the child gap. Child grids inherit interaction flags and resize handles from their root zone; their persisted grid settings determine sizing, compaction, overlap and optional row bounds. Zone callbacks are not copied onto every nested grid. Contained child editing is bounded by the container’s usable height after padding and gap conversion; an optional `maxRows` can tighten that bound. The inferred bound is never saved, and valid fractional geometry is retained. Invalid native proposals are restored before a document transaction is emitted. Plugin autoheight is visual: nested height and its height constraints are capped to the remaining usable rows without changing the saved height or growing the parent; resetting restores the saved height.
+
+The component validates duplicate/reserved IDs, geometry, padding, gaps, missing membership, cycles and conflicting membership before applying a document. Invalid input throws an explanatory error. The measured geometry and snapshot projection also reject nonpositive usable content width/height or children exceeding their container bounds; padding does not silently enlarge a saved container. Remove or move a container's children explicitly before deleting it; removing a nonempty container does not silently delete its subtree.
+
+The RGL renderer uses flat root zones. On rollback, DashKit omits the container hosts and appends their widgets as full-width rows below the existing widgets in the same root zone. Opening the layout leaves the saved document intact. Editing the flat layout saves the resulting flat configuration.
 
 Controlled changes can move widgets between zones and containers while preserving their plugin instance and portal target. Native dragging supports cross-zone and nested transfers, including whole container subtrees. Destinations validate available space and converted size constraints before admission. With a bounded destination, a release outside the reachable surface commits the last accepted bounded preview. With an unbounded destination, leaving past its far edge returns the preview to the source; releasing then saves that source placement. Escape cancels the transaction. Palette dragging previews collision changes without saving them; rejected or canceled drops restore neighbors and leave the next edit usable. Resizing a container respects the extents of its children. Mobile mode traverses the hierarchy and renders each widget once using the existing mobile presentation.
 
@@ -100,7 +113,7 @@ The entry has ESM, CommonJS and TypeScript declarations. GridStack's published n
 
 The React peer range is unchanged. The new layout uses portals and the existing lifecycle shell; it does not require `createRoot` in consumer applications. Browser support follows modern GridStack requirements, including CSS variables and inline-size containment. ResizeObserver uses the existing polyfill when unavailable. A JavaScript build does not polyfill CSS features.
 
-The public stories include small flat and nested examples. Detailed native interaction fixtures live only under `tests/browser/stories` and are loaded with `DASHKIT_TEST_STORIES=1`. Native tests use Storybook's normal bundler and server; Playwright starts it automatically:
+The public GridStack stories reuse the DashKit scenarios and configurations and include small flat and nested examples. Detailed native interaction fixtures live only under `tests/browser/stories` and are loaded with `DASHKIT_TEST_STORIES=1`. Native tests use Storybook's normal bundler and server; Playwright starts it automatically:
 
 ```sh
 npx playwright install chromium

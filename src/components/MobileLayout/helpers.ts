@@ -1,5 +1,6 @@
 import type {ConfigItem, ConfigLayout} from '../../shared';
 import {DashKitProps} from '../DashKit';
+import {resolveLayout} from '../GridStack/document';
 
 const sortByOrderComparator = (prev: ConfigItem, next: ConfigItem, fieldName: keyof ConfigItem) => {
     const prevOrderId = prev[fieldName];
@@ -34,21 +35,25 @@ export const getSortedConfigItems = (
     const sortComparator = getWidgetsSortComparator(hasOrderId);
     const layoutById = new Map(config.layout.map((entry) => [entry.i, entry]));
 
-    const containers = config.containers;
-    if (containers?.length) {
-        const entries = configItems.map((item) => ({
-            ...item,
-            ...config.layout.find(({i}) => i === item.id),
-        }));
+    if (config.layout.some(({subGrid}) => subGrid !== undefined)) {
+        const {containers, widgets} = resolveLayout(config.layout);
+        const widgetLayout = new Map(widgets.map((entry) => [entry.i, entry]));
+        const entries = configItems.flatMap((item) => {
+            const layout = widgetLayout.get(item.id);
+            return layout ? [{...item, ...layout}] : [];
+        });
         if (hasOrderId) {
             return entries.sort((a, b) => sortByOrderComparator(a, b, 'orderId'));
         }
         const result: typeof entries = [];
         const visit = (containerId?: string) => {
+            const childWidgets = entries.flatMap((item) =>
+                item.containerId === containerId
+                    ? [{id: item.id, x: item.x || 0, y: item.y || 0, item}]
+                    : [],
+            );
             const children = [
-                ...entries
-                    .filter((item) => item.containerId === containerId)
-                    .map((item) => ({id: item.id, x: item.x || 0, y: item.y || 0, item})),
+                ...childWidgets,
                 ...containers
                     .filter((item) => item.containerId === containerId)
                     .map((item) => ({...item, item: undefined})),

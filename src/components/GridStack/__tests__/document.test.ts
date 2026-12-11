@@ -1,49 +1,65 @@
 /** @jest-environment jsdom */
-import type {Config, GridStackContainer} from '../../../shared';
+
+import {withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
+import type {Config} from '../../../shared';
 import {DashKitGridStack} from '../DashKitGridStack';
 import {validateConfig, validateGrid} from '../document';
 import {getGridGeometry, getGridStackLayoutRects, visibleGeometry} from '../geometry';
 
-const container: GridStackContainer = {
-    id: 'box',
+const container: ContainerRow = {
+    i: 'box',
     x: 0,
     y: 0,
     w: 12,
     h: 10,
-    padding: [12, 20, 24, 16],
-    gap: [8, 6],
-    grid: {cols: 12, rowHeight: 18, compactType: null},
-};
-const config: Config = {
-    salt: 'test',
-    counter: 1,
-    aliases: {},
-    connections: [],
-    items: [{id: 'widget', type: 'test', namespace: 'default', data: {text: 'saved metadata'}}],
-    layout: [{i: 'widget', x: 0.5, y: 1.25, w: 6, h: 4, containerId: 'box'}],
-    containers: [container],
-    layoutVersion: 2,
-};
+    subGrid: {
+        padding: [12, 20, 24, 16],
+        gap: [8, 6],
+        grid: {cols: 12, rowHeight: 18, compactType: null},
+    },
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
+    {
+        salt: 'test',
+        counter: 1,
+        aliases: {},
+        connections: [],
+        items: [{id: 'widget', type: 'test', namespace: 'default', data: {text: 'saved metadata'}}],
+        layout: [{i: 'widget', x: 0.5, y: 1.25, w: 6, h: 4, containerId: 'box'}],
+    },
+    [container],
+);
 
 // Critical: yes. Rejecting a malformed parent graph prevents silent saved-content loss.
 test('accepts additive nested data and rejects nonempty container removal without mutating input', () => {
     const saved = JSON.parse(JSON.stringify(config));
     expect(() => validateConfig(config)).not.toThrow();
-    expect(() => validateConfig({...config, containers: []})).toThrow('move its children');
+    expect(() => validateConfig(withContainerRows({...config}, []))).toThrow('move its children');
     expect(config).toEqual(saved);
 });
 
 test.each([
-    [{...container, id: 'widget'}, 'duplicate'],
+    [{...container, i: 'widget'} satisfies ContainerRow, 'duplicate'],
     [{...container, containerId: 'box'}, 'cyclic'],
     [{...container, containerId: 'missing'}, 'unknown'],
     [{...container, x: Infinity}, 'finite geometry'],
-    [{...container, padding: [-1, 0, 0, 0]}, 'padding'],
-    [{...container, grid: {...container.grid, cols: 0}}, 'grid settings'],
-] as const)('rejects invalid nested graph or geometry', (entry, error) => {
-    expect(() => validateConfig({...config, containers: [entry as GridStackContainer]})).toThrow(
-        error,
-    );
+    [
+        {
+            ...container,
+            subGrid: {...container.subGrid, padding: [-1, 0, 0, 0]},
+        } satisfies ContainerRow,
+        'padding',
+    ],
+    [
+        {
+            ...container,
+            subGrid: {...container.subGrid, grid: {...container.subGrid.grid, cols: 0}},
+        } satisfies ContainerRow,
+        'grid settings',
+    ],
+])('rejects invalid nested graph or geometry', (entry, error) => {
+    expect(() => validateConfig(withContainerRows({...config}, [entry]))).toThrow(error);
 });
 
 // Existing flat widget and selector IDs may match root group names.
@@ -53,18 +69,16 @@ test.each(['__default', 'widget-panel', 'parent-panel', 'groups-panel'])(
         const groups = ['widget-panel', 'parent-panel', 'groups-panel'].map((groupId) => ({
             id: groupId,
         }));
-        const widget = {
+        const widget = withContainerRows({
             ...config,
-            containers: undefined,
             items: [{...config.items[0], id}],
             layout: [{...config.layout[0], i: id, containerId: undefined}],
-        };
-        const selector = {
+        });
+        const selector = withContainerRows({
             ...config,
-            containers: undefined,
             items: [{...config.items[0], data: {group: [{id, namespace: 'default'}]}}],
             layout: [{...config.layout[0], containerId: undefined}],
-        };
+        });
 
         expect(() => validateConfig(widget, groups)).not.toThrow();
         expect(() => validateConfig(selector, groups)).not.toThrow();
@@ -82,23 +96,33 @@ test.each(['__default', 'widget-panel', 'parent-panel', 'groups-panel'])(
             expect(next.items).toEqual(expect.arrayContaining(existing.items));
             expect(next.layout).toEqual(expect.arrayContaining(existing.layout));
         }
-        expect(() => validateConfig({...config, containers: [{...container, id}]}, groups)).toThrow(
-            `duplicate or reserved id "${id}"`,
-        );
+        expect(() =>
+            validateConfig(
+                withContainerRows({...config}, [{...container, i: id} satisfies ContainerRow]),
+                groups,
+            ),
+        ).toThrow(`duplicate or reserved id "${id}"`);
     },
 );
 
 test('keeps widget, selector and container IDs unique and temporary ID reserved', () => {
     const selector = {
         ...config,
-        items: [{...config.items[0], data: {group: [{id: 'box', namespace: 'default'}]}}],
+        items: [
+            {...config.items[0], data: {group: [{id: 'box', namespace: 'default'}]}},
+            config.items[1],
+        ],
     };
     expect(() => validateConfig(selector)).toThrow('duplicate or reserved id "box"');
     expect(() =>
         validateConfig({...config, items: [{...config.items[0], id: '__dropping-elem__'}]}),
     ).toThrow('duplicate or reserved id "__dropping-elem__"');
     expect(() =>
-        validateConfig({...config, containers: [{...container, id: '__dropping-elem__'}]}),
+        validateConfig(
+            withContainerRows({...config}, [
+                {...container, i: '__dropping-elem__'} satisfies ContainerRow,
+            ]),
+        ),
     ).toThrow('duplicate or reserved id "__dropping-elem__"');
 });
 
@@ -139,8 +163,8 @@ test('projection accumulates nested origin and padding without changing saved lo
 test('projection preserves arbitrary legacy widget IDs as own serializable keys', () => {
     const special = {
         ...config,
-        items: [{...config.items[0], id: '__proto__'}],
-        layout: [{...config.layout[0], i: '__proto__'}],
+        items: [{...config.items[0], id: '__proto__'}, config.items[1]],
+        layout: [{...config.layout[0], i: '__proto__'}, container],
     };
     const rects = getGridStackLayoutRects(special, {
         __default: {width: 640, gridProperties: {cols: 12, rowHeight: 18}},
@@ -157,15 +181,30 @@ test('rejects present invalid membership and zero columns rather than defaulting
 });
 
 // Critical: yes. Malformed controlled content must fail before clipping/exporting saved children.
-test.each([
-    [{...container, h: 2, padding: [1000, 0, 1000, 0]}, config.layout, 'usable width or height'],
-    [{...container, padding: [0, 640, 0, 1]}, config.layout, 'usable width or height'],
+test.each<[ContainerRow, Config['layout'], string]>([
+    [
+        {
+            ...container,
+            h: 2,
+            subGrid: {...container.subGrid, padding: [1000, 0, 1000, 0]},
+        } satisfies ContainerRow,
+        config.layout,
+        'usable width or height',
+    ],
+    [
+        {
+            ...container,
+            subGrid: {...container.subGrid, padding: [0, 640, 0, 1]},
+        } satisfies ContainerRow,
+        config.layout,
+        'usable width or height',
+    ],
     [container, [{...config.layout[0], x: 10}], 'content bounds'],
     [container, [{...config.layout[0], y: 20}], 'content bounds'],
-] as const)(
+])(
     'rejects impossible padding or child extents at the projection boundary',
     (box, layout, error) => {
-        const invalid = {...config, containers: [box as GridStackContainer], layout: [...layout]};
+        const invalid = withContainerRows({...config, layout: [...layout]}, [box]);
         const before = JSON.stringify(invalid);
         expect(() =>
             getGridStackLayoutRects(invalid, {

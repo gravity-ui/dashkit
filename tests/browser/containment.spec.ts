@@ -4,6 +4,7 @@ import type {Page} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
+import {containerRows} from './container-fixture';
 import {checked, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 // Critical: yes. Native edits must preserve saved geometry and a usable editor.
@@ -23,13 +24,14 @@ function containment(page: Page) {
                 }
                 return value;
             }
+            const config: Config = JSON.parse(
+                required(
+                    required(document.querySelector<NativeElement>('[data-qa="saved-config"]'))
+                        .textContent,
+                ),
+            );
             return {
-                config: JSON.parse(
-                    required(
-                        required(document.querySelector<NativeElement>('[data-qa="saved-config"]'))
-                            .textContent,
-                    ),
-                ) as Config,
+                config,
                 events: required(
                     required(document.querySelector<NativeElement>('[data-qa="event-count"]'))
                         .textContent,
@@ -54,14 +56,14 @@ function containment(page: Page) {
         await page.locator('[data-widget-id="b"]').waitFor();
     };
     const boundState = () =>
-        page.locator('[data-dashkit-id="b"]').evaluate((el) => {
+        page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => {
             function required<T>(value: T | null | undefined): T {
                 if (value === null || value === undefined) {
                     throw new Error('Missing native fixture value');
                 }
                 return value;
             }
-            const node = (el as NativeElement).gridstackNode;
+            const node = el.gridstackNode;
             const content = required(el.parentElement).getBoundingClientRect();
             const widget = required(
                 el.querySelector<NativeElement>('[data-widget-id]'),
@@ -110,7 +112,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const before = await state();
     assert.equal(checked(before.config.layout.find((x) => x.i === 'b')).containerId, 'panel');
-    assert.equal(checked(before.config.containers)[0].grid.maxRows, undefined);
+    assert.equal(containerRows(before.config.layout)[0].subGrid.grid.maxRows, undefined);
     const handle = await page.locator('[data-dashkit-id="b"] .ui-resizable-se').boundingBox();
     const point = {
         x: checked(handle).x + checked(handle).width / 2,
@@ -122,7 +124,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
         ).includes('ui-resizable-se'),
     );
     await held(point.x, point.y, 20, 300);
-    const pending = await page.locator('[data-dashkit-id="b"]').evaluate((el) => {
+    const pending = await page.locator('[data-dashkit-id="b"]').evaluate((el: NativeElement) => {
         function required<T>(value: T | null | undefined): T {
             if (value === null || value === undefined) {
                 throw new Error('Missing native fixture value');
@@ -131,13 +133,10 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
         }
         return {
             node: Object.fromEntries(
-                (['x', 'y', 'w', 'h'] as const).map((k) => [
-                    k,
-                    (el as NativeElement).gridstackNode[k],
-                ]),
+                (['x', 'y', 'w', 'h'] as const).map((k) => [k, el.gridstackNode[k]]),
             ),
-            maxRow: (el as NativeElement).gridstackNode.grid.engine.maxRow,
-            nativeMaxRow: (el as NativeElement).gridstackNode.grid.opts.maxRow,
+            maxRow: el.gridstackNode.grid.engine.maxRow,
+            nativeMaxRow: el.gridstackNode.grid.opts.maxRow,
             contentHeight: required(el.parentElement).clientHeight,
         };
     });
@@ -148,7 +147,7 @@ test('nested physical bounds preserve the next resize and undo', async ({page, e
     await frames();
     const after = await state();
     assert.equal(after.events, 'Events: 2');
-    assert.equal(checked(after.config.containers)[0].grid.maxRows, undefined);
+    assert.equal(containerRows(after.config.layout)[0].subGrid.grid.maxRows, undefined);
     assert.deepEqual(after.widgets, before.widgets);
     const saved = after.config.layout.find((x) => x.i === 'b');
     assert(checked(saved).y * 24 + checked(saved).h * 24 - 6 <= 224 + 1e-7);
@@ -263,7 +262,7 @@ for (const maxRows of [6, 100]) {
         contained(pendingCap);
         await page.mouse.up();
         await frames();
-        assert.equal(checked((await state()).config.containers)[0].grid.maxRows, maxRows);
+        assert.equal(containerRows((await state()).config.layout)[0].subGrid.grid.maxRows, maxRows);
         assert.equal((await state()).events, 'Events: 1');
         evidence.push({
             check: `native explicit maxRows${maxRows} intersects physical height without rewriting descriptor`,
@@ -396,10 +395,11 @@ for (const height of [6, 18]) {
             assert.deepEqual(dropped, empty);
             assert.equal(await page.locator('[data-qa="drop-count"]').textContent(), '0');
         } else {
-            assert.equal(dropped.config.items.length, 1);
-            assert.equal(dropped.config.layout[0].containerId, 'panel');
-            assert.equal(dropped.config.layout[0].h, 1);
-            assert.equal(dropped.config.layout[0].y, 0);
+            assert.equal(dropped.config.items.length, empty.config.items.length + 1);
+            const added = checked(dropped.config.layout.at(-1));
+            assert.equal(added.containerId, 'panel');
+            assert.equal(added.h, 1);
+            assert.equal(added.y, 0);
             assert.equal(await page.locator('[data-qa="drop-count"]').textContent(), '1');
         }
         assert.equal(await page.locator('[data-dashkit-id="__dropping-elem__"]').count(), 0);

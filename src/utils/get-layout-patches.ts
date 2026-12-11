@@ -1,3 +1,4 @@
+import isEqual from 'lodash/isEqual';
 import pick from 'lodash/pick';
 
 import {CONFIG_LAYOUT_FIELDS} from '../shared';
@@ -19,10 +20,14 @@ export function getLayoutPatches(
         const nextPicked = pick(nextItem, CONFIG_LAYOUT_FIELDS);
         const prevPicked = pick(prevItem, CONFIG_LAYOUT_FIELDS);
 
-        const changed = CONFIG_LAYOUT_FIELDS.some((key) => nextPicked[key] !== prevPicked[key]);
+        const changed = CONFIG_LAYOUT_FIELDS.some((key) =>
+            key === 'subGrid'
+                ? !isEqual(nextPicked.subGrid, prevPicked.subGrid)
+                : nextPicked[key] !== prevPicked[key],
+        );
 
         if (changed) {
-            patches.push(nextPicked as DashKitLayoutPatch);
+            patches.push(nextPicked);
         }
 
         return patches;

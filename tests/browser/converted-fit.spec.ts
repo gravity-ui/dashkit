@@ -29,8 +29,8 @@ test('native cross-grid pointer transfer keeps converted size through both fit c
         before.config.layout.find(({i}) => i === 'b'),
     );
     assert.deepEqual(
-        after.widgets.map(({id, instance}) => [id, instance]),
-        before.widgets.map(({id, instance}) => [id, instance]),
+        Object.fromEntries(after.widgets.map(({id, instance}) => [id, instance])),
+        Object.fromEntries(before.widgets.map(({id, instance}) => [id, instance])),
     );
 
     const returned = await dragTo(checked(after.widgets.find(({id}) => id === 'a')).rect, {

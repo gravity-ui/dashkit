@@ -1,4 +1,9 @@
-import {DashKitProps} from '../DashKit';
+import type {DashKitGridStack} from '../../GridStack/DashKitGridStack';
+import type {DashKit, DashKitProps} from '../DashKit';
+
+export type ShowcaseProps = {
+    Renderer: typeof DashKit | typeof DashKitGridStack;
+};
 
 export function makeid(length: number) {
     let result = '';

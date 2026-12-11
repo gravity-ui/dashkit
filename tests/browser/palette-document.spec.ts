@@ -5,6 +5,7 @@ import type {Page} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
+import {containerRows} from './container-fixture';
 import {checked, dropPalette, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 
@@ -33,10 +34,11 @@ test('native palette survives public hover callback rerenders until pointer rele
     await page.locator('[data-dashkit-id="child"]').waitFor();
     const saved = page.locator('[data-qa="saved-config"]');
     const before = await saved.textContent();
+    const original: Config = JSON.parse(checked(before));
     const boxY = () =>
         page
             .locator('[data-dashkit-id="box"]')
-            .evaluate((element) => (element as NativeElement).gridstackNode.y);
+            .evaluate((element: NativeElement) => element.gridstackNode.y);
     await hoverPalette(page);
     await expect(page.locator('[data-dashkit-id="__dropping-elem__"]')).toHaveCount(1);
     assert.equal(await boxY(), 2);
@@ -59,8 +61,11 @@ test('native palette survives public hover callback rerenders until pointer rele
     await expect(page.locator('[data-qa="drop-count"]')).toHaveText('2');
     await page.getByRole('button', {name: 'Apply drop'}).click();
     await expect
-        .poll(async () => (JSON.parse(checked(await saved.textContent())) as Config).items.length)
-        .toBe(2);
+        .poll(async () => {
+            const config: Config = JSON.parse(checked(await saved.textContent()));
+            return config.items.length;
+        })
+        .toBe(original.items.length + 1);
     assert.equal(await boxY(), 2);
     await expect(page.locator('[data-qa="change-count"]')).toHaveText('0');
     evidence.push({
@@ -106,7 +111,7 @@ test('native palette uses the current admission callback after parent hover feed
     assert.equal(
         await page
             .locator('[data-dashkit-id="box"]')
-            .evaluate((element) => (element as NativeElement).gridstackNode.y),
+            .evaluate((element: NativeElement) => element.gridstackNode.y),
         0,
     );
     evidence.push({
@@ -143,10 +148,10 @@ test('native palette admission distinguishes sibling containers in one zone', as
     await expect(page.locator('[data-qa="drop-count"]')).toHaveText('1');
     assert.deepEqual(await saved(), before, 'pending drop must not save');
     await page.getByRole('button', {name: 'Apply drop'}).click();
-    await expect.poll(async () => (await saved()).items.length).toBe(1);
+    await expect.poll(async () => (await saved()).items.length).toBe(before.items.length + 1);
     const after = await saved();
-    assert.equal(after.layout[0].containerId, 'allowed');
-    assert.equal(after.layout[0].parent, undefined);
+    assert.equal(after.layout.at(-1)?.containerId, 'allowed');
+    assert.equal(after.layout.at(-1)?.parent, undefined);
     evidence.push({
         check: 'sibling container admission gates preview and saved membership',
         before,
@@ -215,12 +220,15 @@ test('native palette preventCollision rejects occupied drop and keeps valid prev
         const counts: number[] = [];
         let repeated = false;
         element.addEventListener('dragover', (event) => {
+            if (!(event instanceof DragEvent)) {
+                throw new Error('Expected a native palette drag event');
+            }
             const count = element.querySelectorAll('[data-dashkit-id="__dropping-elem__"]').length;
             counts.push(count);
             element.setAttribute('data-preview-counts', JSON.stringify(counts));
             if (count === 1 && !repeated) {
                 repeated = true;
-                const {clientX, clientY} = event as DragEvent;
+                const {clientX, clientY} = event;
                 element.dispatchEvent(
                     new DragEvent('dragover', {
                         bubbles: true,
@@ -233,7 +241,7 @@ test('native palette preventCollision rejects occupied drop and keeps valid prev
         });
     });
     await source.dragTo(root, {targetPosition: {x: 500, y: 200}});
-    const counts = JSON.parse(checked(await root.getAttribute('data-preview-counts'))) as number[];
+    const counts: number[] = JSON.parse(checked(await root.getAttribute('data-preview-counts')));
     assert(counts.some((count, index) => count === 1 && counts[index + 1] === 1));
 
     await expect(page.locator('[data-qa="drop-count"]')).toHaveText('1');
@@ -259,8 +267,8 @@ test('native palette keeps displaced subtree through pending drop, cancel and co
     const saved = async (): Promise<Config> =>
         JSON.parse(checked(await page.locator('[data-qa="saved-config"]').textContent()));
     const position = (id: string) =>
-        host(id).evaluate((element) => {
-            const {x, y, w, h} = (element as NativeElement).gridstackNode;
+        host(id).evaluate((element: NativeElement) => {
+            const {x, y, w, h} = element.gridstackNode;
             return {x, y, w, h};
         });
     await host('child').waitFor();
@@ -305,26 +313,26 @@ test('native palette keeps displaced subtree through pending drop, cancel and co
     assert.deepEqual(pendingBox, {x: 4, y: 2, w: 4, h: 4});
     evidence.push({check: 'pending public drop', box: pendingBox, saved: await saved()});
     await page.getByRole('button', {name: 'Apply drop'}).click();
-    await expect.poll(async () => (await saved()).items.length).toBe(2);
+    await expect.poll(async () => (await saved()).items.length).toBe(before.items.length + 1);
     const after = await saved();
     evidence.push({check: 'controlled public setItem save', after, box: await position('box')});
-    assert.equal(checked(after.containers?.find(({id}) => id === 'box')).y, 2);
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).y, 2);
     assert.deepEqual(pendingBox, {x: 4, y: 2, w: 4, h: 4});
     assert.deepEqual(await position('box'), pendingBox);
     assert.deepEqual(await host('box').boundingBox(), {...boxRect, y: boxRect.y + 80});
     assert.deepEqual(await host('child').boundingBox(), {...childRect, y: childRect.y + 80});
-    const added = checked(after.layout.find(({i}) => i !== 'child'));
+    const added = checked(after.layout.find(({i, subGrid}) => !subGrid && i !== 'child'));
     assert.deepEqual(await position(added.i), {x: 3, y: 0, w: 3, h: 2});
     assert.equal(
         added.y + added.h,
-        checked(after.containers?.[0]).y,
+        checked(containerRows(after.layout)[0]).y,
         'saved siblings must not overlap',
     );
     assert.deepEqual(
         after.layout.find(({i}) => i === 'child'),
         before.layout[0],
     );
-    assert.deepEqual(after.containers?.[1], before.containers?.[1]);
+    assert.deepEqual(containerRows(after.layout)[1], containerRows(before.layout)[1]);
     assert.deepEqual(await position('inner'), inner);
     assert.deepEqual(await position('child'), child);
     assert.equal(
@@ -384,10 +392,11 @@ test('pending palette blocks native drag and resize until cancel, then next drag
     assert.equal(restored.y, pending.y - 80);
     await gesture(restored.x + 10, restored.y + restored.height - 20);
     await expect(page.locator('[data-qa="change-count"]')).toHaveText('1');
-    const after = JSON.parse(checked(await saved.textContent())) as Config;
-    assert.equal(checked(after.containers?.find(({id}) => id === 'box')).x, 5);
-    assert.equal(checked(after.containers?.find(({id}) => id === 'box')).y, 1);
-    assert.equal(after.items.length, 1);
+    const after: Config = JSON.parse(checked(await saved.textContent()));
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).x, 5);
+    assert.equal(checked(containerRows(after.layout).find(({i}) => i === 'box')).y, 1);
+    const original: Config = JSON.parse(checked(before));
+    assert.equal(after.items.length, original.items.length);
     evidence.push({
         check: 'pending native drag/resize blocked, cancel restores, next pointer drag saves once',
         after,
@@ -415,19 +424,19 @@ for (const scale of ['1', '0.6', '2']) {
         assert(rect.x >= bounds.x && rect.y >= bounds.y);
         assert(rect.x + rect.width <= bounds.x + bounds.width + 1);
         assert(rect.y + rect.height <= bounds.y + bounds.height + 1);
-        const position = await preview.evaluate((element) => {
-            const {x, y, w, h} = (element as NativeElement).gridstackNode;
+        const position = await preview.evaluate((element: NativeElement) => {
+            const {x, y, w, h} = element.gridstackNode;
             return {x, y, w, h};
         });
         assert.deepEqual(position, {x: 9, y: 6, w: 3, h: 2});
         assert.equal(await page.locator('[data-qa="saved-config"]').textContent(), before);
         await page.getByRole('button', {name: 'Apply drop'}).click();
-        const after = JSON.parse(
+        const after: Config = JSON.parse(
             checked(await page.locator('[data-qa="saved-config"]').textContent()),
-        ) as Config;
+        );
         assert.deepEqual(
-            after.layout.find(({i}) => i !== 'child'),
-            {i: checked(after.items.find(({id}) => id !== 'child')).id, ...position},
+            after.layout.find(({i, subGrid}) => !subGrid && i !== 'child'),
+            {i: checked(after.items.at(-1)).id, ...position},
         );
         await expect(page.locator('[data-qa="change-count"]')).toHaveText('0');
         evidence.push({

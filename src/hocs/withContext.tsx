@@ -1,6 +1,8 @@
 import React from 'react';
 
 import isEqual from 'lodash/isEqual';
+import isFunction from 'lodash/isFunction';
+import isObject from 'lodash/isObject';
 import pick from 'lodash/pick';
 
 import type {DashKitProps} from '../components/DashKit';
@@ -13,13 +15,13 @@ import {
 } from '../constants/common';
 import {DashKitContext, DashKitDnDContext, DashkitOverlayControlsContext} from '../context';
 import type {
-    DashKitCtxShape,
+    DashKitContextValue,
     DashkitPropsPassedToCtx,
-    OverlayControlsCtxShape,
+    OverlayControlsContextValue,
     TemporaryLayout,
 } from '../context';
 import {useDeepEqualMemo} from '../hooks/useDeepEqualMemo';
-import type {ConfigLayout, GridStackContainer} from '../shared';
+import type {ConfigLayout} from '../shared';
 import {CONFIG_LAYOUT_FIELDS, getAllConfigItems, getItemsParams, getItemsState} from '../shared';
 import type {DashKitEventMap, DashKitEventName, PluginRef} from '../typings';
 import type {RegisterManager, RegisterManagerPlugin} from '../utils';
@@ -68,14 +70,9 @@ type PendingExternalBaselineLayout = {
     previousBaselineLayout: ConfigLayout[];
 };
 
-type PendingExternalBaselineContainers = {
-    containers: GridStackContainer[] | undefined;
-    previousBaselineRevision: number;
-};
-
 type UseMemoStateContextResult = {
-    dashkitContextValue: DashKitCtxShape;
-    controlsContextValue: OverlayControlsCtxShape;
+    dashkitContextValue: DashKitContextValue;
+    controlsContextValue: OverlayControlsContextValue;
 };
 
 export interface LayoutStateAdapter {
@@ -90,23 +87,13 @@ const legacyLayoutAdapter: LayoutStateAdapter = {
 };
 
 const hasGetMeta = (value: PluginRef): value is {getMeta: () => Promise<any>} => {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        'getMeta' in value &&
-        typeof value.getMeta === 'function'
-    );
+    return isObject(value) && !isFunction(value) && 'getMeta' in value && isFunction(value.getMeta);
 };
 
 const hasReload = (
     value: PluginRef,
 ): value is {reload: (data: {silentLoading: boolean; noVeil: boolean}) => void} => {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        'reload' in value &&
-        typeof value.reload === 'function'
-    );
+    return isObject(value) && !isFunction(value) && 'reload' in value && isFunction(value.reload);
 };
 
 function useMemoStateContext(
@@ -133,23 +120,6 @@ function useMemoStateContext(
         [props.config.layout, props.registerManager],
     );
 
-    const baselineContainers = React.useRef(props.config.containers);
-    const baselineContainersRevision = React.useRef(0);
-    const [containers, setContainers] = React.useState(props.config.containers);
-    const [previousContainers, setPreviousContainers] = React.useState(props.config.containers);
-    const [pendingExternalBaselineContainers, setPendingExternalBaselineContainers] =
-        React.useState<PendingExternalBaselineContainers>();
-    const getBaselineContainers = React.useCallback(() => {
-        if (
-            pendingExternalBaselineContainers &&
-            baselineContainersRevision.current ===
-                pendingExternalBaselineContainers.previousBaselineRevision
-        ) {
-            return pendingExternalBaselineContainers.containers;
-        }
-
-        return baselineContainers.current;
-    }, [pendingExternalBaselineContainers]);
     const internalBaselineLayoutRef = React.useRef<ConfigLayout[]>(enrichedPropsLayout);
     const [visualLayout, setVisualLayout] = React.useState<ConfigLayout[]>(enrichedPropsLayout);
     const [previousEnrichedPropsLayout, setPreviousEnrichedPropsLayout] =
@@ -206,24 +176,22 @@ function useMemoStateContext(
     // which includes adjusted "h" values for items with auto-height enabled. To ensure that
     // values stored are not adjusted (as if auto-height was disabled), we correct them using
     // the originalLayouts stored without adjustments.
-    const onLayoutChange = React.useCallback(
-        (
-            layout: ConfigLayout[],
-            nextContainers: GridStackContainer[] | undefined = getBaselineContainers(),
-        ) => {
+    const onLayoutChange = React.useCallback<DashKitContextValue['layoutChange']>(
+        (layout) => {
             const currentInnerLayout = layout.map((item) => {
                 if (item.i in originalLayouts.current) {
                     const {
                         parent: _parent,
                         containerId: _containerId,
-                        ...originalCopy
+                        ...previous
                     } = originalLayouts.current[item.i];
+                    const originalCopy: ConfigLayout = previous;
 
                     if (item.parent) {
-                        (originalCopy as ConfigLayout).parent = item.parent;
+                        originalCopy.parent = item.parent;
                     }
                     if (item.containerId) {
-                        (originalCopy as ConfigLayout).containerId = item.containerId;
+                        originalCopy.containerId = item.containerId;
                     }
                     originalCopy.w = item.w;
                     originalCopy.x = item.x;
@@ -235,14 +203,9 @@ function useMemoStateContext(
                 }
             });
 
-            const currentContainers = getBaselineContainers();
             const baselineConfig = {
                 ...props.config,
                 layout: layoutAdapter.serializeLayout(getBaselineLayout()),
-                ...(currentContainers ? {containers: currentContainers} : {}),
-                ...(currentContainers?.length || props.config.containers?.length
-                    ? {layoutVersion: 2 as const}
-                    : {}),
             };
 
             const newConfig = UpdateManager.updateLayout({
@@ -250,23 +213,13 @@ function useMemoStateContext(
                 config: baselineConfig,
             });
 
-            if (nextContainers !== undefined) {
-                newConfig.containers = nextContainers;
-                if (nextContainers.length) {
-                    newConfig.layoutVersion = 2;
-                }
-            }
-
             // Compare acknowledgments with the defaults in effect when this edit was saved.
             internalBaselineLayoutRef.current = enrichLayoutWithDefaults(
                 newConfig,
                 props.registerManager,
             );
-            baselineContainers.current = nextContainers;
-            baselineContainersRevision.current += 1;
             if (layoutAdapter.optimistic) {
                 setVisualLayout(currentInnerLayout);
-                setContainers(nextContainers);
             }
 
             // External handlers can synchronously replace config; finish the internal edit first.
@@ -279,7 +232,6 @@ function useMemoStateContext(
         },
         [
             getBaselineLayout,
-            getBaselineContainers,
             props.config,
             props.registerManager,
             layoutAdapter,
@@ -296,20 +248,17 @@ function useMemoStateContext(
     );
 
     const getOuterLayout = React.useCallback((): ConfigLayout[] => {
-        return convertEnrichedLayoutToConfigLayout(getBaselineLayout());
-    }, [getBaselineLayout]);
+        const layout = getBaselineLayout();
 
-    const getOuterConfig = React.useCallback(() => {
-        const currentContainers = getBaselineContainers();
-        return {
-            ...props.config,
-            layout: getOuterLayout(),
-            ...(currentContainers ? {containers: currentContainers} : {}),
-            ...(currentContainers?.length || props.config.containers?.length
-                ? {layoutVersion: 2 as const}
-                : {}),
-        };
-    }, [props.config, getOuterLayout, getBaselineContainers]);
+        return layoutAdapter.optimistic
+            ? layoutAdapter.serializeLayout(layout)
+            : convertEnrichedLayoutToConfigLayout(layout);
+    }, [getBaselineLayout, layoutAdapter]);
+
+    const getOuterConfig = React.useCallback(
+        () => ({...props.config, layout: getOuterLayout()}),
+        [props.config, getOuterLayout],
+    );
 
     // to calculate items, only memorization of items and globalItems is important
     const configItems = React.useMemo(
@@ -352,7 +301,7 @@ function useMemoStateContext(
     );
 
     const onItemStateAndParamsChange = React.useCallback<
-        DashKitCtxShape['onItemStateAndParamsChange']
+        DashKitContextValue['onItemStateAndParamsChange']
     >(
         (id, stateAndParams, options) => {
             const currentConfig = getOuterConfig();
@@ -371,7 +320,7 @@ function useMemoStateContext(
         [props.itemsStateAndParams, getOuterConfig, onChange],
     );
 
-    const memorizeOriginalLayout = React.useCallback<DashKitCtxShape['memorizeOriginalLayout']>(
+    const memorizeOriginalLayout = React.useCallback<DashKitContextValue['memorizeOriginalLayout']>(
         (widgetId, preAutoHeightLayout, postAutoHeightLayout) => {
             let needUpdateLayout = false;
             if (!(widgetId in originalLayouts.current)) {
@@ -400,8 +349,10 @@ function useMemoStateContext(
         }
     }, []);
 
+    const nested = visualLayout.some(({subGrid}) => subGrid !== undefined);
+
     React.useMemo(() => {
-        if (containers?.length) {
+        if (nested) {
             // Nested engines enforce nowrap budgets locally, including container footprints.
             nowrapAdjustedLayouts.current = {};
             return;
@@ -464,7 +415,7 @@ function useMemoStateContext(
                 });
             });
         }
-    }, [props.registerManager, props.groups, visualLayout, containers]);
+    }, [props.registerManager, props.groups, visualLayout, nested]);
 
     // Synchronize visual layout during render, so children never see new config with old layout.
     // Keep the previous external layout separate from the drag baseline: a drag updates the latter.
@@ -483,32 +434,6 @@ function useMemoStateContext(
             setVisualLayout(enrichedPropsLayout);
         }
     }
-
-    if (previousContainers !== props.config.containers) {
-        setPreviousContainers(props.config.containers);
-        if (!isEqual(baselineContainers.current, props.config.containers)) {
-            // Keep render replay pure; child layout effects still need the external baseline.
-            setPendingExternalBaselineContainers({
-                containers: props.config.containers,
-                previousBaselineRevision: baselineContainersRevision.current,
-            });
-            setContainers(props.config.containers);
-            setExternalLayoutRevision((revision) => revision + 1);
-        }
-    }
-
-    React.useLayoutEffect(() => {
-        if (pendingExternalBaselineContainers) {
-            if (
-                baselineContainersRevision.current ===
-                pendingExternalBaselineContainers.previousBaselineRevision
-            ) {
-                baselineContainers.current = pendingExternalBaselineContainers.containers;
-                baselineContainersRevision.current += 1;
-            }
-            setPendingExternalBaselineContainers(undefined);
-        }
-    }, [pendingExternalBaselineContainers]);
 
     React.useLayoutEffect(() => {
         if (pendingExternalBaselineLayout) {
@@ -549,7 +474,7 @@ function useMemoStateContext(
         [props.config, props.itemsStateAndParams],
     );
 
-    const getItemsMeta = React.useCallback<DashKitCtxShape['getItemsMeta']>((pluginsRefs) => {
+    const getItemsMeta = React.useCallback<DashKitContextValue['getItemsMeta']>((pluginsRefs) => {
         return pluginsRefs
             .map((ref) => {
                 if (!(ref && hasGetMeta(ref))) {
@@ -563,9 +488,7 @@ function useMemoStateContext(
     const resultLayout = React.useMemo(() => {
         const adjusted = adjustedLayouts.current;
         const original = originalLayouts.current;
-        const nowrapAdjust: NowrapAdjustedLayouts = containers?.length
-            ? {}
-            : nowrapAdjustedLayouts.current;
+        const nowrapAdjust = nested ? {} : nowrapAdjustedLayouts.current;
 
         return visualLayout.map((item) => {
             const widgetId = item.i;
@@ -576,22 +499,23 @@ function useMemoStateContext(
                 const {
                     parent: _parent2,
                     containerId: _containerId2,
-                    ...adjustedItem
+                    ...adjustedGeometry
                 } = adjusted[widgetId] || item;
+                const adjustedItem: ConfigLayout & {maxW?: number} = adjustedGeometry;
 
                 adjustedItem.w = item.w;
                 adjustedItem.x = item.x;
                 adjustedItem.y = item.y;
 
                 if (item.parent) {
-                    (adjustedItem as ConfigLayout).parent = item.parent;
+                    adjustedItem.parent = item.parent;
                 }
 
                 if (item.containerId) {
-                    (adjustedItem as ConfigLayout).containerId = item.containerId;
+                    adjustedItem.containerId = item.containerId;
                 }
                 if (widgetId in nowrapAdjust) {
-                    (adjustedItem as ConfigLayout & {maxW?: number}).maxW = nowrapAdjust[widgetId];
+                    adjustedItem.maxW = nowrapAdjust[widgetId];
                 }
 
                 return adjustedItem satisfies ConfigLayout;
@@ -602,11 +526,14 @@ function useMemoStateContext(
                 return item;
             }
         });
-    }, [visualLayout, layoutUpdateCounter, containers]);
+    }, [visualLayout, layoutUpdateCounter, nested]);
 
-    const reloadItems = React.useCallback<DashKitCtxShape['reloadItems']>((pluginsRefs, data) => {
-        pluginsRefs.forEach((ref) => ref && hasReload(ref) && ref.reload(data));
-    }, []);
+    const reloadItems = React.useCallback<DashKitContextValue['reloadItems']>(
+        (pluginsRefs, data) => {
+            pluginsRefs.forEach((ref) => ref && hasReload(ref) && ref.reload(data));
+        },
+        [],
+    );
 
     const dragPropsContext = dndContext?.dragProps;
     const onDropDragOverContext = dndContext?.onDropDragOver;
@@ -627,7 +554,7 @@ function useMemoStateContext(
         }
     }, [dragPropsContext, props.registerManager]);
 
-    const onDropDragOver = React.useCallback<DashKitCtxShape['onDropDragOver']>(
+    const onDropDragOver = React.useCallback<DashKitContextValue['onDropDragOver']>(
         (_e, group, gridProps, groupLayout, sharedItem, defaultsOverride, containerId) => {
             if (temporaryLayout) {
                 resetTemporaryLayout();
@@ -715,8 +642,8 @@ function useMemoStateContext(
     );
 
     const onDropProp = props.onDrop;
-    const onDrop = React.useCallback<DashKitCtxShape['onDrop']>(
-        (newLayout, item, _event, nextContainers) => {
+    const onDrop = React.useCallback<DashKitContextValue['onDrop']>(
+        (newLayout, item) => {
             if (!dragPropsContext) {
                 return;
             }
@@ -728,7 +655,6 @@ function useMemoStateContext(
                     ...newLayout,
                     layoutAdapter.optimistic ? {...item, i: TEMPORARY_ITEM_ID} : item,
                 ],
-                ...(nextContainers !== undefined ? {containers: nextContainers} : {}),
                 dragProps: dragPropsContext,
             };
             setTemporaryLayout(snapshot);
@@ -751,7 +677,6 @@ function useMemoStateContext(
 
                         return memo;
                     }, []),
-                    ...(nextContainers !== undefined ? {containers: nextContainers} : {}),
                     itemLayout: pick(item, CONFIG_LAYOUT_FIELDS),
                     commit,
                     dragProps: dragPropsContext,
@@ -787,7 +712,6 @@ function useMemoStateContext(
             forwardedMetaRef: props.forwardedMetaRef,
 
             layout: resultLayout,
-            containers: temporaryLayout?.containers ?? containers,
             adjustedLayoutIds: Object.keys(adjustedLayouts.current),
             temporaryLayout,
             layoutChange: onLayoutChange,
@@ -821,7 +745,6 @@ function useMemoStateContext(
         [
             externalLayoutRevision,
             resultLayout,
-            containers,
             temporaryLayout,
             props.config,
             configItems,

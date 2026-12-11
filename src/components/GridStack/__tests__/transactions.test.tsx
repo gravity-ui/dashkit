@@ -1,61 +1,48 @@
 /** @jest-environment jsdom */
-jest.mock('@gravity-ui/icons', () => ({Ellipsis: 'ellipsis', Gear: 'gear', Xmark: 'xmark'}));
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-    return {
-        Button: ({children}: {children?: unknown}) =>
-            ReactMock.createElement('button', null, children),
-        DropdownMenu: ({items}: {items: Array<{text: string; action: () => void; qa?: string}>}) =>
-            ReactMock.createElement(
-                'div',
-                null,
-                items.map((item, index) =>
-                    ReactMock.createElement(
-                        'button',
-                        {key: index, onClick: item.action, 'data-qa': item.qa},
-                        item.text,
-                    ),
-                ),
-            ),
-        Icon: () => null,
-    };
-});
+import assert from 'node:assert/strict';
 
 import React from 'react';
 
+import {ThemeProvider} from '@gravity-ui/uikit';
 import {act, fireEvent, render, within} from '@testing-library/react';
 
+import {containerRows, withContainerRows} from '../../../../tests/browser/container-fixture';
+import type {ContainerRow} from '../../../../tests/browser/container-fixture';
 import {DEFAULT_GROUP} from '../../../constants';
-import type {Config, GridStackContainer} from '../../../shared';
-import type {DashKitGroup, PluginWidgetProps} from '../../../typings';
+import type {Config} from '../../../shared';
+import type {DashKitGroup, PluginWidgetProps, ReactGridLayoutProps} from '../../../typings';
 import {ActionPanel} from '../../ActionPanel/ActionPanel';
 import {DashKitDnDWrapper} from '../../DashKitDnDWrapper/DashKitDnDWrapper';
 import {DashKitGridStack} from '../DashKitGridStack';
+import {DashKitEngine} from '../engine';
 import {requireValue} from '../invariants';
 import {DDManager, GridStack} from '../runtime';
 import type {GridItemHTMLElement} from '../runtime';
 
 const type = 'gridstack-mounted-contract';
-const box: GridStackContainer = {
-    id: 'box',
+const box: ContainerRow = {
+    i: 'box',
     x: 0,
     y: 0,
     w: 12,
     h: 10,
-    padding: [10, 20, 30, 40],
-    gap: [8, 6],
-    grid: {cols: 12, rowHeight: 18, compactType: null},
-};
-const config: Config = {
-    salt: 'test',
-    counter: 1,
-    aliases: {},
-    connections: [],
-    items: [{id: 'a', type, namespace: 'default', data: {text: 'retained'}}],
-    layout: [{i: 'a', x: 0, y: 0, w: 6, h: 4}],
-    containers: [box],
-    layoutVersion: 2,
-};
+    subGrid: {
+        padding: [10, 20, 30, 40],
+        gap: [8, 6],
+        grid: {cols: 12, rowHeight: 18, compactType: null},
+    },
+} satisfies ContainerRow;
+const config: Config = withContainerRows(
+    {
+        salt: 'test',
+        counter: 1,
+        aliases: {},
+        connections: [],
+        items: [{id: 'a', type, namespace: 'default', data: {text: 'retained'}}],
+        layout: [{i: 'a', x: 0, y: 0, w: 6, h: 4}],
+    },
+    [box],
+);
 let nextInstance = 0;
 class Plugin extends React.Component<PluginWidgetProps> {
     identity = ++nextInstance;
@@ -65,7 +52,7 @@ class Plugin extends React.Component<PluginWidgetProps> {
                 data-identity={this.identity}
                 onClick={() => this.props.onStateAndParamsChange({state: {clicked: true}})}
             >
-                {this.props.data.text as string}
+                {String(this.props.data.text ?? '')}
             </button>
         );
     }
@@ -112,34 +99,38 @@ test.each([1, 2])(
             defaultLayout: {w: 6, h: 2, minW: 1},
             renderer: (props, ref) => <Plugin {...props} ref={ref} />,
         });
-        const nested: Config = {
-            ...config,
-            items: Array.from({length: count}, (_, index) => ({
-                ...config.items[0],
-                type: childType,
-                id: `child-${index}`,
-            })),
-            layout: Array.from({length: count}, (_, index) => ({
-                i: `child-${index}`,
-                parent: 'left',
-                containerId: 'box',
-                x: (index * 6) / count,
-                y: 0,
-                w: 6 / count,
-                h: 2,
-            })),
-            containers: [
+        const nested: Config = withContainerRows(
+            {
+                ...config,
+                items: Array.from({length: count}, (_, index) => ({
+                    ...config.items[0],
+                    type: childType,
+                    id: `child-${index}`,
+                })),
+                layout: Array.from({length: count}, (_, index) => ({
+                    i: `child-${index}`,
+                    parent: 'left',
+                    containerId: 'box',
+                    x: (index * 6) / count,
+                    y: 0,
+                    w: 6 / count,
+                    h: 2,
+                })),
+            },
+            [
                 {
                     ...box,
                     parent: 'left',
                     w: 6,
                     h: 6,
-                    padding: [0, 0, 0, 0],
-                    gap: [0, 0],
-                    grid: {cols: 6, rowHeight: 20, compactType: 'horizontal-nowrap'},
-                },
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 6, rowHeight: 20, compactType: 'horizontal-nowrap'},
+                    },
+                } satisfies ContainerRow,
             ],
-        };
+        );
         const before = JSON.stringify(nested);
         const onChange = jest.fn();
         let veto = false;
@@ -162,16 +153,16 @@ test.each([1, 2])(
             const plugins = [...host.querySelectorAll('[data-identity]')];
             expect(plugins).toHaveLength(count);
             const node = requireValue(host.gridstackNode, 'container node');
-            const source = requireValue(node.grid, 'source grid') as GridStack & {
-                triggerEvent(event: Event, target: HTMLElement): void;
-            };
+            const source = requireValue(node.grid, 'source grid');
             const target = requireValue(
-                view.container.querySelector<HTMLElement>('[data-zone="right"] .grid-stack'),
+                view.container.querySelector<
+                    HTMLElement & {
+                        gridstack: GridStack;
+                        ddElement: {ddDroppable: {option: {accept(el: Element): boolean}}};
+                    }
+                >('[data-zone="right"] .grid-stack'),
                 'destination grid',
-            ) as HTMLElement & {
-                gridstack: GridStack;
-                ddElement: {ddDroppable: {option: {accept(el: Element): boolean}}};
-            };
+            );
             const accept = target.ddElement.ddDroppable.option.accept;
             expect(accept(host)).toBe(true);
             expect(admission).toHaveBeenCalledTimes(count);
@@ -193,20 +184,24 @@ test.each([1, 2])(
             veto = false;
             expect(accept(host)).toBe(true);
             await act(async () => {
-                source.triggerEvent(new Event('dragstart'), host);
+                source['triggerEvent'](new Event('dragstart'), host);
                 source.engine.removeNode(node);
                 target.appendChild(host);
                 node.grid = target.gridstack;
                 target.gridstack.engine.addNode(node);
-                source.triggerEvent(new Event('dragstop'), host);
+                source['triggerEvent'](new Event('dragstop'), host);
                 await Promise.resolve();
             });
             expect(onChange).toHaveBeenCalledTimes(1);
             expect(onChange.mock.calls[0][0].config.layout).toEqual(
-                nested.layout.map((entry) => ({...entry, parent: 'right'})),
+                nested.layout.map((row) =>
+                    row.subGrid && !row.containerId ? {...row, parent: 'right'} : row,
+                ),
             );
-            expect(onChange.mock.calls[0][0].config.containers).toEqual(
-                nested.containers?.map((entry) => ({...entry, parent: 'right'})),
+            expect(containerRows(onChange.mock.calls[0][0].config.layout)).toEqual(
+                containerRows(nested.layout)?.map((row) =>
+                    row.containerId ? row : {...row, parent: 'right'},
+                ),
             );
             plugins.forEach((plugin, index) => {
                 expect(host.querySelectorAll('[data-identity]')[index]).toBe(plugin);
@@ -250,16 +245,14 @@ test.each([
                     parseFloat(this.style.height) || (node?.h || 20) * 20,
                 );
             });
-        const initial: Config = {
+        const initial: Config = withContainerRows({
             ...config,
-            containers: undefined,
-            layoutVersion: undefined,
             items: [config.items[0], {...config.items[0], id: 'b'}],
             layout: [
                 {i: 'a', parent: 'source', x: 0, y: 0, w: 2, h: 2},
                 {i: 'b', parent: 'target', x: 8, y: 0, w: 2, h: 2},
             ],
-        };
+        });
         const replacement: Config = {
             ...initial,
             items: destination === 'remove' ? initial.items.slice(1) : initial.items,
@@ -312,14 +305,8 @@ test.each([
                 requireValue(el.querySelector('[data-identity]'), 'mounted plugin'),
             );
             const meta = await Promise.all(requireValue(ref.current, 'DashKit ref').getItemsMeta());
-            const sourceRoot = requireValue(
-                host.gridstackNode?.grid?.el,
-                'source root',
-            ) as HTMLElement & {gridstack: GridStack};
-            const targetRoot = requireValue(
-                nextHost.gridstackNode?.grid?.el,
-                'target root',
-            ) as HTMLElement & {gridstack: GridStack};
+            const sourceRoot = requireValue(host.gridstackNode?.grid?.el, 'source root');
+            const targetRoot = requireValue(nextHost.gridstackNode?.grid?.el, 'target root');
             fireEvent.mouseDown(
                 requireValue(host.querySelector('.grid-stack-item-content'), 'drag surface'),
                 {button: 0, clientX: 10, clientY: 10, buttons: 1},
@@ -337,12 +324,16 @@ test.each([
             await act(async () => {
                 await Promise.resolve();
             });
-            expect(sourceRoot.gridstack.engine.nodes.map(({id}) => id).sort()).toEqual(
-                destination === 'source' ? ['a'] : [],
-            );
-            expect(targetRoot.gridstack.engine.nodes.map(({id}) => id).sort()).toEqual(
-                destination === 'target' ? ['a', 'b'] : ['b'],
-            );
+            expect(
+                requireValue(sourceRoot.gridstack, 'source grid')
+                    .engine.nodes.map(({id}) => id)
+                    .sort(),
+            ).toEqual(destination === 'source' ? ['a'] : []);
+            expect(
+                requireValue(targetRoot.gridstack, 'target grid')
+                    .engine.nodes.map(({id}) => id)
+                    .sort(),
+            ).toEqual(destination === 'target' ? ['a', 'b'] : ['b']);
             expect(view.container.querySelector('.grid-stack-placeholder')).toBeNull();
             const retained = destination === 'remove' ? [nextHost] : [host, nextHost];
             for (const el of retained) {
@@ -417,9 +408,14 @@ test('native admission rejects a foreign instance host with the same widget ID',
     );
     const target = view.getByTestId('target');
     const foreign = view.getByTestId('foreign');
-    const root = target.querySelector('.grid-stack') as HTMLElement & {
-        ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}};
-    };
+    const root = requireValue(
+        target.querySelector<
+            HTMLElement & {
+                ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}};
+            }
+        >('.grid-stack'),
+        'mounted grid element',
+    );
     const ownHost = requireValue(target.querySelector('[data-dashkit-id="a"]'), 'own host');
     const foreignHost = requireValue(
         foreign.querySelector('[data-dashkit-id="a"]'),
@@ -463,33 +459,40 @@ test.each(['width', 'height'] as const)(
             maxH: axis === 'height' ? 3 : 5,
         };
         const valid = {...invalid, i: 'b', x: 5, minW: 1, maxW: 5, minH: 1, maxH: 5};
-        const document: Config = {
-            ...config,
-            containers: [
+        const document: Config = withContainerRows(
+            {
+                ...config,
+                items: [config.items[0], {...config.items[0], id: 'b'}],
+                layout: [invalid, valid],
+            },
+            [
                 {
                     ...box,
-                    id: 'target',
+                    i: 'target',
                     parent: 'source',
                     x: 20,
                     w: 30,
                     h: 10,
-                    padding: [0, 0, 0, 0],
-                    gap: [0, 0],
-                    grid: {cols: 32, rowHeight: 20, compactType: null},
-                },
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 32, rowHeight: 20, compactType: null},
+                    },
+                } satisfies ContainerRow,
             ],
-            items: [config.items[0], {...config.items[0], id: 'b'}],
-            layout: [invalid, valid],
-        };
+        );
         const view = render(
             <DashKitGridStack config={document} editMode groups={groups} onChange={onChange} />,
         );
-        const root = view.container.querySelector(
-            '[data-dashkit-id="target"] .grid-stack',
-        ) as HTMLElement & {
-            ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}};
-            gridstack: GridStack;
-        };
+        const root = requireValue(
+            view.container.querySelector<
+                HTMLElement & {
+                    ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}};
+                    gridstack: GridStack;
+                }
+            >('[data-dashkit-id="target"] .grid-stack'),
+            'mounted grid element',
+        );
         const accept = root.ddElement.ddDroppable.option.accept;
         const fit = jest.spyOn(root.gridstack.engine, 'willItFit');
         const invalidHost = requireValue(
@@ -500,7 +503,8 @@ test.each(['width', 'height'] as const)(
             view.container.querySelector('[data-dashkit-id="b"]'),
             'valid',
         );
-        const engine = root.gridstack.engine as GridStack['engine'] & {dropSize?: unknown};
+        const {engine} = root.gridstack;
+        assert(engine instanceof DashKitEngine);
         expect(root.gridstack.engine.column).toBe(32);
         expect(accept(validHost)).toBe(true);
         expect(engine.dropSize).toBeDefined();
@@ -559,25 +563,22 @@ test.each([
         });
         const onDrop = jest.fn();
         const onChange = jest.fn();
-        const document: Config = {
-            ...config,
-            items: [],
-            layout: [],
-            containers: [
-                {
-                    ...box,
-                    w: 30,
-                    h: 20,
+        const document: Config = withContainerRows({...config, items: [], layout: []}, [
+            {
+                ...box,
+                w: 30,
+                h: 20,
+                subGrid: {
                     padding: [0, 0, 0, 0],
                     gap: [0, 0],
                     grid: {cols: 12, rowHeight: 25, compactType: null},
                 },
-            ],
-        };
+            } satisfies ContainerRow,
+        ]);
         const before = JSON.stringify(document);
         expect(() =>
             DashKitGridStack.setItem({
-                config: {...document, containers: []},
+                config: withContainerRows({...document}, []),
                 item: {type: paletteType, data: {}},
             }),
         ).not.toThrow();
@@ -674,10 +675,13 @@ test.each([
         const drop = onDrop.mock.calls[0][0];
         expect(drop.itemLayout).toMatchObject({containerId: 'box', ...size});
         const saved = DashKitGridStack.setItem({
-            config: {...document, layout: drop.newLayout, containers: drop.containers},
+            config: {...document, layout: drop.newLayout},
             item: {type: validType, data: {}, layout: drop.itemLayout},
         });
-        expect(saved.layout).toEqual([expect.objectContaining({containerId: 'box', ...size})]);
+        expect(saved.layout).toEqual([
+            ...containerRows(document.layout),
+            expect.objectContaining({containerId: 'box', ...size}),
+        ]);
         act(() => drop.commit());
         fireEvent.dragEnd(window);
 
@@ -742,12 +746,14 @@ test.each([
             maxH: axis === 'height' ? 1 : 10,
         };
         const valid = {...invalid, i: 'b', x: 10, w: 10, h: 10, maxW: 10, maxH: 10};
-        const document: Config = {
-            ...config,
-            containers: [],
-            items: [config.items[0], {...config.items[0], id: 'b'}],
-            layout: [invalid, valid],
-        };
+        const document: Config = withContainerRows(
+            {
+                ...config,
+                items: [config.items[0], {...config.items[0], id: 'b'}],
+                layout: [invalid, valid],
+            },
+            [],
+        );
         const before = JSON.stringify(document);
         const view = render(
             <DashKitGridStack config={document} editMode groups={groups} onChange={onChange} />,
@@ -760,16 +766,18 @@ test.each([
             view.container.querySelector<GridItemHTMLElement>('[data-dashkit-id="b"]'),
             'valid host',
         );
-        const source = requireValue(invalidHost.gridstackNode?.grid, 'source grid') as GridStack & {
-            triggerEvent(event: Event, target: HTMLElement): void;
-        };
-        const target = view.container.querySelector(
-            '[data-zone="target"] .grid-stack',
-        ) as HTMLElement & {
-            gridstack: GridStack;
-            ddElement: {ddDroppable: {option: {accept(el: Element): boolean}}};
-        };
-        const engine = target.gridstack.engine as GridStack['engine'] & {dropSize?: unknown};
+        const source = requireValue(invalidHost.gridstackNode?.grid, 'source grid');
+        const target = requireValue(
+            view.container.querySelector<
+                HTMLElement & {
+                    gridstack: GridStack;
+                    ddElement: {ddDroppable: {option: {accept(el: Element): boolean}}};
+                }
+            >('[data-zone="target"] .grid-stack'),
+            'mounted grid element',
+        );
+        const {engine} = target.gridstack;
+        assert(engine instanceof DashKitEngine);
         const accept = target.ddElement.ddDroppable.option.accept;
         const fit = jest.spyOn(engine, 'willItFit');
         const savedSource = source.save(false);
@@ -786,7 +794,7 @@ test.each([
             expect(JSON.stringify(document)).toBe(before);
             expect(onChange).not.toHaveBeenCalled();
             await act(async () => {
-                source.triggerEvent(new Event('dragstart'), validHost);
+                source['triggerEvent'](new Event('dragstart'), validHost);
                 expect(accept(validHost)).toBe(true);
                 const node = requireValue(validHost.gridstackNode, 'valid node');
                 source.engine.removeNode(node);
@@ -794,7 +802,7 @@ test.each([
                 node.grid = target.gridstack;
                 node.x = 1;
                 target.gridstack.engine.addNode(node);
-                source.triggerEvent(new Event('dragstop'), validHost);
+                source['triggerEvent'](new Event('dragstop'), validHost);
                 await Promise.resolve();
             });
             expect(onChange).toHaveBeenCalledTimes(1);
@@ -827,30 +835,34 @@ test.each(['width', 'height'] as const)(
                 }),
             },
         ];
-        const nested: Config = {
-            ...config,
-            containers: [
+        const nested: Config = withContainerRows(
+            {
+                ...config,
+                layout: [
+                    {
+                        i: 'a',
+                        containerId: 'box',
+                        x: 0,
+                        y: 0,
+                        w: 1,
+                        h: 1,
+                        ...(axis === 'width' ? {maxW: 1} : {maxH: 1}),
+                    },
+                ],
+            },
+            [
                 {
                     ...box,
                     w: 60,
                     h: 60,
-                    padding: [0, 0, 0, 0],
-                    gap: [0, 0],
-                    grid: {cols: 6, rowHeight: 100, compactType: null},
-                },
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 6, rowHeight: 100, compactType: null},
+                    },
+                } satisfies ContainerRow,
             ],
-            layout: [
-                {
-                    i: 'a',
-                    containerId: 'box',
-                    x: 0,
-                    y: 0,
-                    w: 1,
-                    h: 1,
-                    ...(axis === 'width' ? {maxW: 1} : {maxH: 1}),
-                },
-            ],
-        };
+        );
         const before = JSON.stringify(nested);
         const onChange = jest.fn();
         const view = render(
@@ -862,18 +874,16 @@ test.each(['width', 'height'] as const)(
                 'nested host',
             );
             const node = requireValue(host.gridstackNode, 'nested node');
-            const grid = requireValue(node.grid, 'nested grid') as GridStack & {
-                triggerEvent(event: Event, target: HTMLElement): void;
-            };
+            const grid = requireValue(node.grid, 'nested grid');
             const saved = grid.save(false);
             await act(async () => {
-                grid.triggerEvent(new Event('resizestart'), host);
+                grid['triggerEvent'](new Event('resizestart'), host);
                 grid.engine.moveNodeCheck(node, {
                     w: axis === 'width' ? 3 : 1,
                     h: axis === 'height' ? 3 : 1,
                     resizing: true,
                 });
-                grid.triggerEvent(new Event('resizestop'), host);
+                grid['triggerEvent'](new Event('resizestop'), host);
                 await Promise.resolve();
             });
             expect(node).toMatchObject({w: 1, h: 1});
@@ -900,12 +910,15 @@ test('native bounded droppable accepts fitting container units and rejects an ov
         x: 300,
         w: 280,
         h: 300,
-        padding: [0, 0, 0, 0] as [number, number, number, number],
-        grid: {...box.grid, maxRows: 10},
-    };
-    const small = {...target, id: 'small', x: 0, w: 80, h: 80};
-    const large = {...small, id: 'large', y: 100, w: 300, h: 200};
-    const document = {...config, items: [], layout: [], containers: [target, small, large]};
+        subGrid: {
+            ...box.subGrid,
+            padding: [0, 0, 0, 0],
+            grid: {...box.subGrid.grid, maxRows: 10},
+        },
+    } satisfies ContainerRow;
+    const small = {...target, i: 'small', x: 0, w: 80, h: 80} satisfies ContainerRow;
+    const large = {...small, i: 'large', y: 100, w: 300, h: 200} satisfies ContainerRow;
+    const document = withContainerRows({...config, items: [], layout: []}, [target, small, large]);
     const view = render(
         <DashKitGridStack
             config={document}
@@ -924,9 +937,12 @@ test('native bounded droppable accepts fitting container units and rejects an ov
             ]}
         />,
     );
-    const root = view.container.querySelector(
-        '[data-dashkit-id="box"] .grid-stack',
-    ) as HTMLElement & {ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}}};
+    const root = requireValue(
+        view.container.querySelector<
+            HTMLElement & {ddElement: {ddDroppable: {option: {accept: (el: Element) => boolean}}}}
+        >('[data-dashkit-id="box"] .grid-stack'),
+        'mounted grid element',
+    );
     expect(
         root.ddElement.ddDroppable.option.accept(
             requireValue(view.container.querySelector('[data-dashkit-id="small"]'), 'widget host'),
@@ -945,10 +961,15 @@ test.each(['initial', 'controlled'] as const)(
     'impossible %s container spacing is rejected before native update or change callback',
     (phase) => {
         const onChange = jest.fn();
-        const invalid = {
-            ...config,
-            containers: [{...box, padding: [1000, 0, 1000, 0] as [number, number, number, number]}],
-        };
+        const invalid = withContainerRows({...config}, [
+            {
+                ...box,
+                subGrid: {
+                    ...box.subGrid,
+                    padding: [1000, 0, 1000, 0],
+                },
+            } satisfies ContainerRow,
+        ]);
         const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         if (phase === 'initial') {
             expect(() =>
@@ -956,9 +977,14 @@ test.each(['initial', 'controlled'] as const)(
             ).toThrow('usable width or height');
         } else {
             const view = render(<DashKitGridStack config={config} editMode onChange={onChange} />);
-            const root = view.container.querySelector('.grid-stack') as HTMLElement & {
-                gridstack: import('../runtime').GridStack;
-            };
+            const root = requireValue(
+                view.container.querySelector<
+                    HTMLElement & {
+                        gridstack: import('../runtime').GridStack;
+                    }
+                >('.grid-stack'),
+                'mounted grid element',
+            );
             const update = jest.spyOn(root.gridstack, 'update');
             expect(() =>
                 view.rerender(<DashKitGridStack config={invalid} editMode onChange={onChange} />),
@@ -972,7 +998,10 @@ test.each(['initial', 'controlled'] as const)(
 
 // This checks the native callback seam; actual pointer admission is covered in the browser matrix.
 test('native final proposal validation rejects overflow before emitting and retains the next edit', async () => {
-    const nested = {...config, layout: [{...config.layout[0], containerId: 'box'}]};
+    const nested = {
+        ...config,
+        layout: [{...config.layout[0], containerId: 'box'}, ...containerRows(config.layout)],
+    };
     const onChange = jest.fn();
     const onResizeStop = jest.fn();
     const view = render(
@@ -983,19 +1012,24 @@ test('native final proposal validation rejects overflow before emitting and reta
             onResizeStop={onResizeStop}
         />,
     );
-    const host = view.container.querySelector('[data-dashkit-id="a"]') as HTMLElement & {
-        gridstackNode: {
-            x: number;
-            h: number;
-            grid: {triggerEvent(event: Event, target: HTMLElement): void};
-        };
-    };
+    const host = requireValue(
+        view.container.querySelector<
+            HTMLElement & {
+                gridstackNode: {
+                    x: number;
+                    h: number;
+                    grid: {triggerEvent(event: Event, target: HTMLElement): void};
+                };
+            }
+        >('[data-dashkit-id="a"]'),
+        'mounted grid element',
+    );
     const plugin = view.container.querySelector('[data-identity]');
     const grid = host.gridstackNode.grid;
     await act(async () => {
-        grid.triggerEvent(new Event('resizestart'), host);
+        grid['triggerEvent'](new Event('resizestart'), host);
         host.gridstackNode.h = 200;
-        grid.triggerEvent(new Event('resizestop'), host);
+        grid['triggerEvent'](new Event('resizestop'), host);
         await Promise.resolve();
     });
     expect(onChange).not.toHaveBeenCalled();
@@ -1003,9 +1037,9 @@ test('native final proposal validation rejects overflow before emitting and reta
     expect(host.gridstackNode.h).toBe(4);
     expect(view.container.querySelector('[data-identity]')).toBe(plugin);
     await act(async () => {
-        grid.triggerEvent(new Event('resizestart'), host);
+        grid['triggerEvent'](new Event('resizestart'), host);
         host.gridstackNode.h = 5;
-        grid.triggerEvent(new Event('resizestop'), host);
+        grid['triggerEvent'](new Event('resizestop'), host);
         await Promise.resolve();
     });
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -1018,7 +1052,7 @@ test('native final proposal validation rejects overflow before emitting and reta
 test.each([undefined, 'caller-preview-id'])(
     'palette root remount cancels active preview and retains a pending drop with ID %s until commit',
     (droppingId) => {
-        const flat: Config = {...config, containers: undefined, layoutVersion: undefined};
+        const flat: Config = withContainerRows({...config});
         const groups: DashKitGroup[] = [
             {
                 gridProperties: () => ({
@@ -1050,9 +1084,14 @@ test.each([undefined, 'caller-preview-id'])(
             </DashKitDnDWrapper>
         );
         const view = render(fixture(0));
-        const oldRoot = view.container.querySelector('.grid-stack') as HTMLElement & {
-            gridstack?: GridStack;
-        };
+        const oldRoot = requireValue(
+            view.container.querySelector<
+                HTMLElement & {
+                    gridstack?: GridStack;
+                }
+            >('.grid-stack'),
+            'mounted grid element',
+        );
         const widget = view.container.querySelector('[data-identity]');
         jest.spyOn(oldRoot, 'getBoundingClientRect').mockReturnValue({
             left: 0,
@@ -1076,9 +1115,14 @@ test.each([undefined, 'caller-preview-id'])(
         ).not.toBeNull();
 
         view.rerender(fixture(1));
-        const newRoot = view.container.querySelector('.grid-stack') as HTMLElement & {
-            gridstack?: GridStack;
-        };
+        const newRoot = requireValue(
+            view.container.querySelector<
+                HTMLElement & {
+                    gridstack?: GridStack;
+                }
+            >('.grid-stack'),
+            'mounted grid element',
+        );
         expect(newRoot).not.toBe(oldRoot);
         expect(oldRoot.gridstack).toBeUndefined();
         expect(newRoot.gridstack).toBeDefined();
@@ -1101,9 +1145,9 @@ test.each([undefined, 'caller-preview-id'])(
         expect(drop.itemLayout.i).toBe(droppingId || '__dropping-elem__');
         view.rerender(fixture(2));
         const pendingRoot = requireValue(
-            view.container.querySelector<HTMLElement>('.grid-stack'),
+            view.container.querySelector<HTMLElement & {gridstack: GridStack}>('.grid-stack'),
             'pending root',
-        ) as HTMLElement & {gridstack: GridStack};
+        );
         const pendingHost = requireValue(
             pendingRoot.querySelector<GridItemHTMLElement>('[data-dashkit-id="__dropping-elem__"]'),
             'pending placeholder',
@@ -1150,26 +1194,24 @@ test.each([
 ] as const)(
     'palette collision followed by %s restores neighbors before a later saved gesture',
     async (cancellation) => {
-        const flat: Config = {
+        const flat: Config = withContainerRows({
             ...config,
-            containers: undefined,
-            layoutVersion: undefined,
             items: [config.items[0], {...config.items[0], id: 'b'}],
             layout: [
                 {i: 'a', x: 0, y: 0, w: 3, h: 2},
                 {i: 'b', x: 8, y: 0, w: 3, h: 2},
             ],
-        };
+        });
         const onChange = jest.fn();
         let allowed = true;
         let rowHeight = 18;
         const groups = [
             {
-                gridProperties: () => ({
+                gridProperties: (): ReactGridLayoutProps => ({
                     cols: 12,
                     rowHeight,
-                    margin: [0, 0] as [number, number],
-                    containerPadding: [0, 0] as [number, number],
+                    margin: [0, 0],
+                    containerPadding: [0, 0],
                     compactType: null,
                 }),
             },
@@ -1202,18 +1244,25 @@ test.each([
             </DashKitDnDWrapper>
         );
         const view = render(fixture());
-        const root = view.container.querySelector('.grid-stack') as HTMLElement & {
-            gridstack: {
-                engine: GridStack['engine'];
-                triggerEvent(event: Event, target: HTMLElement): void;
-            };
-        };
-        const host = view.container.querySelector(
-            '[data-dashkit-id="a"]',
-        ) as import('../runtime').GridItemHTMLElement;
-        const next = view.container.querySelector(
-            '[data-dashkit-id="b"]',
-        ) as import('../runtime').GridItemHTMLElement;
+        const root = requireValue(
+            view.container.querySelector<
+                HTMLElement & {
+                    gridstack: {
+                        engine: GridStack['engine'];
+                        triggerEvent(event: Event, target: HTMLElement): void;
+                    };
+                }
+            >('.grid-stack'),
+            'mounted grid element',
+        );
+        const host = requireValue(
+            view.container.querySelector<GridItemHTMLElement>('[data-dashkit-id="a"]'),
+            'mounted grid element',
+        );
+        const next = requireValue(
+            view.container.querySelector<GridItemHTMLElement>('[data-dashkit-id="b"]'),
+            'mounted grid element',
+        );
         const identity = host.querySelector('[data-identity]');
         jest.spyOn(root, 'getBoundingClientRect').mockReturnValue({
             left: 0,
@@ -1296,9 +1345,11 @@ test.each([
             view.rerender(fixture());
         }
         if (cancellation === 'width') {
-            jest.spyOn(root.parentElement as HTMLElement, 'clientWidth', 'get').mockReturnValue(
-                600,
-            );
+            jest.spyOn(
+                requireValue(root.parentElement, 'grid wrapper'),
+                'clientWidth',
+                'get',
+            ).mockReturnValue(600);
             view.rerender(fixture());
         }
         expect(host.gridstackNode).toMatchObject({
@@ -1315,12 +1366,12 @@ test.each([
             view.rerender(fixture());
         }
         await act(async () => {
-            root.gridstack.triggerEvent(new Event('dragstart'), next);
+            root.gridstack['triggerEvent'](new Event('dragstart'), next);
             root.gridstack.engine.moveNodeCheck(
                 requireValue(next.gridstackNode, 'next.gridstackNode'),
                 {x: 7, y: 0},
             );
-            root.gridstack.triggerEvent(new Event('dragstop'), next);
+            root.gridstack['triggerEvent'](new Event('dragstop'), next);
             await Promise.resolve();
         });
         expect(onChange).toHaveBeenCalledTimes(1);
@@ -1346,26 +1397,30 @@ test.each([2, 20])(
                 }),
             },
         ];
-        const nested: Config = {
-            ...config,
-            items: ['root', 'child'].map((id) => ({...config.items[0], id, data: {text: id}})),
-            layout: [
-                {i: 'root', x: 6, y: 0, w: 2, h: 2},
-                {i: 'child', containerId: 'box', x: 0, y: 0, w: childWidth, h: 2},
-            ],
-            containers: [
+        const nested: Config = withContainerRows(
+            {
+                ...config,
+                items: ['root', 'child'].map((id) => ({...config.items[0], id, data: {text: id}})),
+                layout: [
+                    {i: 'root', x: 6, y: 0, w: 2, h: 2},
+                    {i: 'child', containerId: 'box', x: 0, y: 0, w: childWidth, h: 2},
+                ],
+            },
+            [
                 {
                     ...box,
                     x: 0,
                     y: 0,
                     w: 6,
                     h: 6,
-                    padding: [0, 0, 0, 0],
-                    gap: [0, 0],
-                    grid: {cols: 24, rowHeight: 20, compactType: null},
-                },
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 24, rowHeight: 20, compactType: null},
+                    },
+                } satisfies ContainerRow,
             ],
-        };
+        );
         const before = JSON.stringify(nested);
         const onChange = jest.fn();
         const view = render(
@@ -1376,15 +1431,13 @@ test.each([2, 20])(
             'root host',
         );
         const plugin = host.querySelector('[data-identity]');
-        const grid = requireValue(host.gridstackNode?.grid, 'root grid') as GridStack & {
-            triggerEvent(event: Event, target: HTMLElement): void;
-        };
+        const grid = requireValue(host.gridstackNode?.grid, 'root grid');
         for (const [requested, expected] of [
             [4, 4],
             [20, 6],
         ]) {
             await act(async () => {
-                grid.triggerEvent(new Event('resizestart'), host);
+                grid['triggerEvent'](new Event('resizestart'), host);
                 grid.engine.moveNodeCheck(requireValue(host.gridstackNode, 'root node'), {
                     x: 6,
                     y: 0,
@@ -1392,15 +1445,17 @@ test.each([2, 20])(
                     h: 2,
                     resizing: true,
                 });
-                grid.triggerEvent(new Event('resizestop'), host);
+                grid['triggerEvent'](new Event('resizestop'), host);
                 await Promise.resolve();
             });
             expect(host.gridstackNode).toMatchObject({x: 6, y: 0, w: expected, h: 2});
             expect(onChange.mock.calls.at(-1)[0].config.layout).toEqual([
                 {...nested.layout[0], w: expected},
-                nested.layout[1],
+                ...nested.layout.slice(1),
             ]);
-            expect(onChange.mock.calls.at(-1)[0].config.containers).toEqual(nested.containers);
+            expect(containerRows(onChange.mock.calls.at(-1)[0].config.layout)).toEqual(
+                containerRows(nested.layout),
+            );
             expect(host.querySelector('[data-identity]')).toBe(plugin);
         }
         expect(onChange).toHaveBeenCalledTimes(2);
@@ -1416,16 +1471,14 @@ function paletteTransaction({
     height = 400,
     noOverlay = true,
 } = {}) {
-    const flat: Config = {
+    const flat: Config = withContainerRows({
         ...config,
-        containers: undefined,
-        layoutVersion: undefined,
         items: [config.items[0], {...config.items[0], id: 'b'}],
         layout: [
             {i: 'a', x: 0, y: 0, w: 3, h: 2},
             {i: 'b', x: 8, y: 0, w: 3, h: 2},
         ],
-    };
+    });
     const onChange = jest.fn();
     const onDrop = jest.fn();
     const onDragStart = jest.fn();
@@ -1468,11 +1521,16 @@ function paletteTransaction({
                 />
             </div>
         </DashKitDnDWrapper>,
+        {wrapper: ({children}) => <ThemeProvider theme="light">{children}</ThemeProvider>},
     );
     const root = requireValue(
-        view.container.querySelector<HTMLElement>('.grid-stack'),
+        view.container.querySelector<
+            HTMLElement & {
+                gridstack: GridStack & {triggerEvent(event: Event, el: HTMLElement): void};
+            }
+        >('.grid-stack'),
         'root',
-    ) as HTMLElement & {gridstack: GridStack & {triggerEvent(event: Event, el: HTMLElement): void}};
+    );
     jest.spyOn(root, 'clientHeight', 'get').mockReturnValue(height);
     jest.spyOn(root, 'getBoundingClientRect').mockReturnValue({
         left: 20,
@@ -1570,8 +1628,8 @@ test.each(['drag', 'resize'])(
         const grid = f.root.gridstack;
         // Exercise the native event seam as well as the DD enablement boundary.
         await act(async () => {
-            grid.triggerEvent(new Event(`${gesture}start`), next);
-            grid.triggerEvent(new Event(`${gesture}stop`), next);
+            grid['triggerEvent'](new Event(`${gesture}start`), next);
+            grid['triggerEvent'](new Event(`${gesture}stop`), next);
             await Promise.resolve();
         });
         expect(f.onChange).not.toHaveBeenCalled();
@@ -1584,12 +1642,12 @@ test.each(['drag', 'resize'])(
         expect(grid.opts.disableDrag).toBeFalsy();
         expect(grid.opts.disableResize).toBeFalsy();
         await act(async () => {
-            grid.triggerEvent(new Event(`${gesture}start`), next);
+            grid['triggerEvent'](new Event(`${gesture}start`), next);
             grid.engine.moveNodeCheck(
                 requireValue(next.gridstackNode, 'node'),
                 gesture === 'drag' ? {x: 7} : {h: 3, resizing: true},
             );
-            grid.triggerEvent(new Event(`${gesture}stop`), next);
+            grid['triggerEvent'](new Event(`${gesture}stop`), next);
             await Promise.resolve();
         });
         expect(f.onChange).toHaveBeenCalledTimes(1);
@@ -1662,12 +1720,13 @@ test('bounded palette rejects an item taller than the physical canvas', () => {
 });
 
 // Critical: yes. Deleting a saved widget must not strand the active pending drop.
-test('palette commit retains ownership after removing a saved widget from its snapshot', () => {
+test('palette commit retains ownership after removing a saved widget from its snapshot', async () => {
     const f = paletteTransaction({noOverlay: false});
     f.start();
     f.over();
     f.drop();
-    fireEvent.click(within(f.host('b')).getByRole('button', {name: 'Delete'}));
+    fireEvent.click(within(f.host('b')).getByRole('button', {name: 'Additional options'}));
+    fireEvent.click(await f.view.findByText('Delete'));
     act(() => f.onDrop.mock.calls[0][0].commit());
     expect(f.view.container.querySelector('[data-dashkit-id="__dropping-elem__"]')).toBeNull();
     expect(f.root.gridstack.opts.disableDrag).toBeFalsy();

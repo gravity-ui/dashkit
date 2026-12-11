@@ -15,14 +15,16 @@ import {
 } from '@gravity-ui/icons';
 import {Button, Icon} from '@gravity-ui/uikit';
 
-import {ActionPanel, DashKit, DashKitProps} from '../../..';
+import {ActionPanel, DashKitProps} from '../../..';
 import {MenuItems} from '../../../helpers';
 import {i18n} from '../../../i18n';
 import type {ConfigItem, OverlayControlItem} from '../../../index';
 import {cn} from '../../../utils/cn';
+import type {DashKitBase} from '../DashKitBase';
 
 import {Demo, DemoRow} from './Demo';
 import {getConfig, makeid, specialWidgetId, titleId} from './utils';
+import type {ShowcaseProps} from './utils';
 
 import './DashKitShowcase.scss';
 
@@ -44,7 +46,7 @@ type DashKitDemoState = {
     overlayMenuItems: DashKitProps['overlayMenuItems'];
 };
 
-export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
+export class DashKitShowcase extends React.Component<ShowcaseProps, DashKitDemoState> {
     state: DashKitDemoState = {
         config: getConfig(),
         editMode: true,
@@ -66,9 +68,9 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
 
     private controls: Record<string, OverlayControlItem[]>;
 
-    private dashKitRef = React.createRef<DashKit>();
+    private dashKit: DashKitBase | null = null;
 
-    constructor(props: {}) {
+    constructor(props: ShowcaseProps) {
         super(props);
 
         this.controls = {
@@ -108,6 +110,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
 
     render() {
         console.log('customControlsActionData', this.state.customControlsActionData);
+        const {Renderer} = this.props;
         const {editMode} = this.state;
 
         return (
@@ -223,7 +226,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
                         toggleAnimation={this.state.enableAnimations}
                         disable={editMode ? !this.state.enableActionPanel : true}
                     />
-                    <DashKit
+                    <Renderer
                         config={this.state.config}
                         editMode={editMode}
                         itemsStateAndParams={this.state.itemsStateAndParams}
@@ -232,7 +235,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
                         onItemEdit={this.onItemEdit}
                         onChange={this.onChange}
                         settings={this.state.settings}
-                        ref={this.dashKitRef}
+                        ref={this.setDashKitRef}
                         overlayControls={this.state.enableOverlayControls ? this.controls : null}
                         overlayMenuItems={this.state.overlayMenuItems}
                         focusable={true}
@@ -246,6 +249,10 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
             </Demo>
         );
     }
+
+    private setDashKitRef = (instance: DashKitBase | null) => {
+        this.dashKit = instance;
+    };
 
     private onCustomWidgetControlClick = () => {
         const customControlsActionData = Math.random();
@@ -300,7 +307,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
         if (!this.isTitleInConfig()) {
             return;
         }
-        const config = DashKit.setItem({
+        const config = this.props.Renderer.setItem({
             item: {
                 id: titleId,
                 data: {
@@ -323,7 +330,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
         if (!this.isTitleInConfig()) {
             return;
         }
-        const {config, itemsStateAndParams} = DashKit.removeItem({
+        const {config, itemsStateAndParams} = this.props.Renderer.removeItem({
             id: titleId,
             config: this.state.config,
             itemsStateAndParams: this.state.itemsStateAndParams,
@@ -337,7 +344,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
     };
 
     private addText = () => {
-        const config = DashKit.setItem({
+        const config = this.props.Renderer.setItem({
             item: {
                 data: {
                     text: `addItem rand-${makeid(4)}`,
@@ -359,7 +366,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
         });
 
         if (specialWidget) {
-            const config = DashKit.setItem({
+            const config = this.props.Renderer.setItem({
                 item: {
                     data: {
                         size: 'm',
@@ -385,7 +392,7 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
     };
 
     private prependTitle = () => {
-        const config = DashKit.setItem({
+        const config = this.props.Renderer.setItem({
             item: {
                 data: {
                     size: 'm',
@@ -412,8 +419,8 @@ export class DashKitShowcase extends React.Component<{}, DashKitDemoState> {
     private getItemsMeta = async () => {
         // Get meta from plugins if they have a public method  getMeta(),
         // which will return a Promise, so you can get information from the plugin instance
-        if (this.dashKitRef.current) {
-            const itemsMetas = await Promise.all(this.dashKitRef.current.getItemsMeta());
+        if (this.dashKit) {
+            const itemsMetas = await Promise.all(this.dashKit.getItemsMeta());
             // There is no such method in the Title and Text plugin
             console.log(itemsMetas);
         }

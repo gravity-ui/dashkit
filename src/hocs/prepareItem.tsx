@@ -5,7 +5,7 @@ import isEqual from 'lodash/isEqual';
 import type {DashKitProps} from '../components/DashKit';
 import type {ItemProps, RendererProps} from '../components/Item/types';
 import {DashKitContext} from '../context';
-import type {DashKitCtxShape} from '../context';
+import type {DashKitContextValue} from '../context';
 import type {ConfigItem, ConfigLayout} from '../shared';
 import type {PluginRef, PluginWidgetProps, ReactGridLayoutProps} from '../typings';
 
@@ -35,12 +35,14 @@ export function prepareItem(
             return false;
         }
         const sameItemProps = Object.entries(next).every(
+            // SAFETY: Object.entries reads keys of the same ItemProps contract on both renders.
             ([key, value]) => key === 'rendererProps' || previous[key as keyof ItemProps] === value,
         );
         if (!sameItemProps) {
             return false;
         }
         return Object.entries(next.rendererProps).every(([key, value]) => {
+            // SAFETY: Previous and next renderer props share the RendererProps keys.
             const previousValue = previous.rendererProps[key as keyof RendererProps];
             if (key === 'layout') {
                 return isEqual(
@@ -58,12 +60,12 @@ export function prepareItem(
         static contextType = DashKitContext;
         context!: React.ContextType<typeof DashKitContext>;
 
-        _currentRenderProps: RendererProps = {} as RendererProps;
+        _currentRenderProps?: RendererProps;
 
         shouldComponentUpdate(
             nextProps: PrepareItemProps,
             _nextState: never,
-            nextContext: DashKitCtxShape,
+            nextContext: DashKitContextValue,
         ) {
             const {width, height, transform} = this.props;
             const {width: widthNext, height: heightNext, transform: transformNext} = nextProps;
@@ -156,20 +158,22 @@ export function prepareItem(
                 adjustWidgetLayout,
             };
 
-            const changedProp = Object.entries(rendererProps).find(([key, value]) => {
-                // Checking gridLayoout deep as groups gridProperties method has tendancy to creat new objects
-                if (key === 'gridLayout') {
-                    return !isEqual(this._currentRenderProps[key as keyof RendererProps], value);
+            const current = this._currentRenderProps;
+            if (current) {
+                const changedProp = Object.entries(rendererProps).some(([key, value]) => {
+                    if (key === 'gridLayout') {
+                        return !isEqual(current.gridLayout, value);
+                    }
+                    // SAFETY: These keys come from the same RendererProps contract as current.
+                    return current[key as keyof RendererProps] !== value;
+                });
+                if (!changedProp) {
+                    return current;
                 }
-
-                return this._currentRenderProps[key as keyof RendererProps] !== value;
-            });
-
-            if (changedProp) {
-                this._currentRenderProps = rendererProps;
             }
 
-            return this._currentRenderProps;
+            this._currentRenderProps = rendererProps;
+            return rendererProps;
         };
     };
 }

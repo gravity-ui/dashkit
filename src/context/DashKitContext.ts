@@ -1,7 +1,5 @@
 import React from 'react';
 
-import type {DragOverEvent} from 'react-grid-layout';
-
 import type {RegisterManager, RegisterManagerPlugin} from '..//utils';
 import type {DashKitProps} from '../components/DashKit';
 import type {
@@ -9,7 +7,6 @@ import type {
     ConfigLayout,
     DraggedOverItem,
     GlobalParams,
-    GridStackContainer,
     ItemDragProps,
     ItemParams,
     ItemState,
@@ -41,11 +38,10 @@ export type DashkitPropsPassedToCtx = Pick<
 
 export type TemporaryLayout = {
     data: ConfigLayout[];
-    containers?: GridStackContainer[];
     dragProps: ItemDragProps;
 };
 
-export type DashKitCtxShape = DashkitPropsPassedToCtx & {
+export type DashKitContextValue = DashkitPropsPassedToCtx & {
     context: ContextProps;
     settings: SettingsProps;
     globalParams: GlobalParams;
@@ -56,9 +52,8 @@ export type DashKitCtxShape = DashkitPropsPassedToCtx & {
     externalLayoutRevision: number;
     configItems: ConfigItem[];
     layout: ConfigLayout[];
-    containers?: GridStackContainer[];
     adjustedLayoutIds: string[];
-    layoutChange: (layout: ConfigLayout[], containers?: GridStackContainer[]) => void;
+    layoutChange: (layout: ConfigLayout[]) => void;
     temporaryLayout: TemporaryLayout | null;
     memorizeOriginalLayout: (
         widgetId: string,
@@ -81,14 +76,9 @@ export type DashKitCtxShape = DashkitPropsPassedToCtx & {
         data: {silentLoading: boolean; noVeil: boolean},
     ) => void;
 
-    onDrop: (
-        newLayout: ConfigLayout[],
-        item: ConfigLayout,
-        e?: MouseEvent,
-        containers?: GridStackContainer[],
-    ) => void;
+    onDrop: (newLayout: ConfigLayout[], item: ConfigLayout, e?: MouseEvent) => void;
     onDropDragOver: (
-        e: DragOverEvent,
+        e: Event | undefined,
         group: string | undefined,
         gridProps: ReactGridLayoutProps,
         groupLayout: ConfigLayout[],
@@ -101,6 +91,7 @@ export type DashKitCtxShape = DashkitPropsPassedToCtx & {
     dragProps?: ItemDragProps | null;
 };
 
-const DashKitContext = React.createContext<DashKitCtxShape>({} as DashKitCtxShape);
+// SAFETY: withContext provides a complete value before rendering a DashKit layout or item.
+const DashKitContext = React.createContext<DashKitContextValue>({} as DashKitContextValue);
 
 export {DashKitContext};

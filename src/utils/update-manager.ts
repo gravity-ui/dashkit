@@ -1,4 +1,5 @@
 import update, {CustomCommands, Spec, extend} from 'immutability-helper';
+import isObjectLike from 'lodash/isObjectLike';
 import omit from 'lodash/omit';
 import pick from 'lodash/pick';
 
@@ -81,30 +82,26 @@ function removeItemVersion1({id, config, itemsStateAndParams}: RemoveItemArg) {
     );
     const withoutUniqItemsParams = Object.keys(itemsStateAndParams)
         .filter((key) => key !== id)
-        .reduce(
-            (acc, key) => {
-                const {params} = (itemsStateAndParams as ItemsStateAndParamsBase)[key];
-                // в state из урла могут быть элементы, которых нет в config.items
-                const item = configItems.find((configItem) => configItem.id === key);
-                if (params && item) {
-                    const {namespace} = item;
-                    const currentUniqParamsKeys =
-                        namespace === removeItem.namespace
-                            ? uniqNamespaceParamsKeys
-                            : uniqParamsKeys;
-                    const resultParams: StringParams = omit(params, currentUniqParamsKeys);
-                    if (Object.keys(params).length !== Object.keys(resultParams).length) {
-                        acc[key] = {
-                            params: {
-                                $set: resultParams,
-                            },
-                        };
-                    }
+        .reduce<Record<string, Spec<{params: StringParams}>>>((acc, key) => {
+            // SAFETY: Version 1 stores only per-item entries without metadata.
+            const {params} = (itemsStateAndParams as ItemsStateAndParamsBase)[key];
+            // в state из урла могут быть элементы, которых нет в config.items
+            const item = configItems.find((configItem) => configItem.id === key);
+            if (params && item) {
+                const {namespace} = item;
+                const currentUniqParamsKeys =
+                    namespace === removeItem.namespace ? uniqNamespaceParamsKeys : uniqParamsKeys;
+                const resultParams: StringParams = omit(params, currentUniqParamsKeys);
+                if (Object.keys(params).length !== Object.keys(resultParams).length) {
+                    acc[key] = {
+                        params: {
+                            $set: resultParams,
+                        },
+                    };
                 }
-                return acc;
-            },
-            {} as Record<string, Spec<{params: StringParams}>>,
-        );
+            }
+            return acc;
+        }, {});
     const newItemsStateAndParams = update(itemsStateAndParams, {
         $unset: [id],
         ...withoutUniqItemsParams,
@@ -140,9 +137,8 @@ function getAllowableChangedParams(
     const paramsTypeName = paramsSettings?.type || 'params';
     const isActionParamsMode = paramsTypeName === 'actionParams';
 
-    let allowedParams: StringParams = {};
     if (isActionParamsMode) {
-        allowedParams = pickActionParamsFromParams(stateAndParams.params, false);
+        const allowedParams = pickActionParamsFromParams(stateAndParams.params, false);
         return paramsSettings?.returnPrefix
             ? transformParamsToActionParams(allowedParams)
             : allowedParams;
@@ -154,10 +150,10 @@ function getAllowableChangedParams(
     // if it's Record<string, StringParams>, then this is a group application of params
     // and checking for comparison of allowedParams and stateParamsConf is not necessary
     const isGroupParamsApply =
-        typeof stateParamsConf?.[item.id] === 'object' &&
-        stateParamsConf?.[item.id] !== null &&
-        !Array.isArray(stateParamsConf?.[item.id]);
+        isObjectLike(stateParamsConf?.[item.id]) && !Array.isArray(stateParamsConf?.[item.id]);
 
+    let paramsConf: ItemStateAndParams['params'] | StringParams[string] = stateParamsConf;
+    let defaultParams: StringParams | undefined;
     if (isItemWithTabs(item)) {
         let tab;
         if ('state' in stateAndParams && stateAndParams.state?.tabId) {
@@ -167,11 +163,15 @@ function getAllowableChangedParams(
             const tabId = resolveItemInnerId({item, itemsStateAndParams});
             tab = item.data.tabs.find(({id}) => id === tabId);
         }
-        allowedParams = pick(stateParamsConf, Object.keys(tab?.params || {})) as StringParams;
+        // The tab supplies allowed keys. Values come from the update, which can contain grouped parameters.
+        defaultParams = tab?.params;
     } else {
-        const paramsConf = isGroupParamsApply ? stateParamsConf[item.id] : stateParamsConf;
-        allowedParams = pick(paramsConf, Object.keys(item.defaults || {})) as StringParams;
+        // Defaults supply allowed keys. Values can still be grouped if no child dictionary was selected.
+        paramsConf = isGroupParamsApply ? stateParamsConf?.[item.id] : stateParamsConf;
+        defaultParams = item.defaults;
     }
+    // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Preserve grouped values even though the legacy return type is flat.
+    const allowedParams = pick(paramsConf, Object.keys(defaultParams || {})) as StringParams;
 
     if (
         !isGroupParamsApply &&
@@ -190,6 +190,14 @@ interface ChangeStateAndParamsArg {
     options?: ItemStateAndParamsChangeOptions;
 }
 
+function getInitiatorItem(items: ConfigItem[], id: string) {
+    const item = items.find((entry) => entry.id === id);
+    if (!item) {
+        throw new Error(`Unknown DashKit item "${id}"`);
+    }
+    return item;
+}
+
 function changeStateAndParamsVersion1({
     id: initiatorId,
     config,
@@ -200,7 +208,7 @@ function changeStateAndParamsVersion1({
     const hasState = 'state' in stateAndParams;
     const {aliases} = config;
     if ('params' in stateAndParams) {
-        const initiatorItem = allConfigItems.find(({id}) => id === initiatorId) as ConfigItem;
+        const initiatorItem = getInitiatorItem(allConfigItems, initiatorId);
         const allowableParams = getAllowableChangedParams(
             initiatorItem,
             stateAndParams,
@@ -227,23 +235,22 @@ function changeStateAndParamsVersion1({
             .map(({id}) => id);
         return update(
             itemsStateAndParams,
-            updateIds.reduce(
+            updateIds.reduce<Record<string, Spec<ItemsStateAndParams, AutoExtendCommand>>>(
                 (acc, currentId) => {
+                    // SAFETY: Version 1 has only widget state entries and currentId comes from config.
+                    const current = (itemsStateAndParams as ItemsStateAndParamsBase)[currentId];
+                    const params = {
+                        [current?.params ? '$merge' : '$set']: allowableParamsWithAliases,
+                    };
                     acc[currentId] = {
-                        $auto: {
-                            params: {
-                                [(itemsStateAndParams as ItemsStateAndParamsBase)[currentId]?.params
-                                    ? '$merge'
-                                    : '$set']: allowableParamsWithAliases,
-                            },
-                            ...(hasState && currentId === initiatorId
-                                ? {state: {$set: stateAndParams.state}}
-                                : {}),
-                        },
+                        $auto:
+                            hasState && currentId === initiatorId
+                                ? {params, state: {$set: stateAndParams.state}}
+                                : {params},
                     };
                     return acc;
                 },
-                {} as Record<string, Spec<ItemsStateAndParams, AutoExtendCommand>>,
+                {},
             ),
         );
     } else if (hasState) {
@@ -361,6 +368,7 @@ function changeGroupParams({
         itemsStateAndParams,
     });
     const updatedItems: Record<string, StringParams> = {};
+    // SAFETY: This path is called only for a configured group, whose parameters are keyed by child ID.
     const currentItemParams = (itemsStateAndParams as ItemsStateAndParamsBase)[initiatorId]
         ?.params as Record<string, StringParams> | undefined;
 
@@ -405,7 +413,7 @@ export function reflowLayout({
     layout: ConfigLayout[];
     reflowLayoutOptions: ReflowLayoutOptions;
 }) {
-    const byGroup: Record<string, ConfigLayout[]> = {};
+    const byGroup: Record<string, ConfigLayout[]> = Object.create(null);
     const reducer = (
         memo: Record<string, number>,
         item: ConfigLayout,
@@ -429,7 +437,7 @@ export function reflowLayout({
         return memo;
     };
 
-    const orderById = layout.reduce<Record<string, number>>(reducer, {});
+    const orderById = layout.reduce<Record<string, number>>(reducer, Object.create(null));
 
     if (newLayoutItem) {
         reducer(orderById, newLayoutItem, layout.length, layout, true);
@@ -445,7 +453,10 @@ export function reflowLayout({
             }
 
             if (reflowOptions.compactType === null) {
-                return memo.concat(layoutItems);
+                for (const item of layoutItems) {
+                    memo.push(item);
+                }
+                return memo;
             }
 
             const compactedList = compact(
@@ -453,8 +464,8 @@ export function reflowLayout({
                 reflowOptions.compactType,
                 reflowOptions.cols,
             ).map((item) => {
+                // SAFETY: compact retains all required geometry fields and CONFIG_LAYOUT_FIELDS includes them.
                 const cleanCopy = pick(item, CONFIG_LAYOUT_FIELDS) as ConfigLayout;
-
                 if (groupId === DEFAULT_GROUP) {
                     return cleanCopy;
                 }
@@ -462,7 +473,10 @@ export function reflowLayout({
                 return {...cleanCopy, parent: groupId};
             });
 
-            return memo.concat(compactedList);
+            for (const item of compactedList) {
+                memo.push(item);
+            }
+            return memo;
         }, [])
         .sort((a, b) => orderById[a.i] - orderById[b.i]);
 }
@@ -477,7 +491,7 @@ export class UpdateManager {
     }: {
         item: AddConfigItem;
         namespace: string;
-        layout: RegisterManagerPluginLayout;
+        layout: RegisterManagerPluginLayout & Pick<ConfigLayout, 'subGrid'>;
         config: Config;
         options?: AddNewItemOptions;
     }) {
@@ -490,7 +504,15 @@ export class UpdateManager {
         counter = newIdData.counter;
 
         const newItem = {...item, id: newIdData.id, data: newItemData.data, namespace};
-        const saveDefaultLayout = pick(layout, ['h', 'w', 'x', 'y', 'parent', 'containerId']);
+        const saveDefaultLayout = pick(layout, [
+            'h',
+            'w',
+            'x',
+            'y',
+            'parent',
+            'containerId',
+            'subGrid',
+        ]);
 
         const updateActions = {
             counter: {$set: counter},
@@ -611,10 +633,7 @@ export class UpdateManager {
         }
     }
 
-    static removeItem({id, config, itemsStateAndParams = {}}: RemoveItemArg): {
-        config: Config;
-        itemsStateAndParams: ItemsStateAndParams;
-    } {
+    static removeItem({id, config, itemsStateAndParams = {}}: RemoveItemArg) {
         if (getCurrentVersion(itemsStateAndParams) === 1) {
             return removeItemVersion1({id, config, itemsStateAndParams});
         }
@@ -697,7 +716,7 @@ export class UpdateManager {
         const itemsIds = items.map(({id: itemId}) => itemId);
         const itemsStateAndParamsIds = Object.keys(omit(itemsStateAndParams, [META_KEY]));
         const unusedIds = itemsStateAndParamsIds.filter((id) => !itemsIds.includes(id));
-        const initiatorItem = items.find(({id}) => id === initiatorId) as ConfigItem;
+        const initiatorItem = getInitiatorItem(items, initiatorId);
         const newTabId: string | undefined = stateAndParams.state?.tabId;
         const isTabSwitched = isItemWithTabs(initiatorItem) && Boolean(newTabId);
         const currentMeta = getItemsStateAndParamsMeta(itemsStateAndParams);
@@ -746,24 +765,18 @@ export class UpdateManager {
                 config,
                 itemsStateAndParams,
             });
-            let commandUpdateParams: string = (itemsStateAndParams as ItemsStateAndParamsBase)[
-                initiatorId
-            ]?.params
-                ? '$merge'
-                : '$set';
+            const entries: Record<string, ItemStateAndParams & Partial<StateAndParamsMetaData>> =
+                itemsStateAndParams;
+            let commandUpdateParams: string = entries[initiatorId]?.params ? '$merge' : '$set';
             if (isTabSwitched || action === 'setParams') {
                 commandUpdateParams = '$set';
             }
 
+            const params = {[commandUpdateParams]: changedParams};
             const obj = {
                 $unset: unusedIds,
                 [initiatorId]: {
-                    $auto: {
-                        params: {
-                            [commandUpdateParams]: changedParams,
-                        },
-                        ...(hasState ? {state: {$set: stateAndParams.state}} : {}),
-                    },
+                    $auto: hasState ? {params, state: {$set: stateAndParams.state}} : {params},
                 },
                 [META_KEY]: {$set: meta},
             };
@@ -781,27 +794,27 @@ export class UpdateManager {
                     },
                 };
             }
+            const state = {$set: stateAndParams.state};
             return update(itemsStateAndParams, {
                 $unset: unusedIds,
                 [initiatorId]: {
-                    $auto: {
-                        state: {$set: stateAndParams.state},
-                        ...(isTabSwitched ? {$unset: ['params']} : {}),
-                    },
+                    $auto: isTabSwitched ? {state, $unset: ['params']} : {state},
                 },
                 ...(currentMeta
                     ? metaSpec
                     : {[META_KEY]: {$set: getInitialItemsStateAndParamsMeta()}}),
             });
         } else {
-            return update(itemsStateAndParams, {
-                $unset: unusedIds,
-                ...(currentMeta
-                    ? {}
+            const cleanup = {$unset: unusedIds};
+            return update(
+                itemsStateAndParams,
+                currentMeta
+                    ? cleanup
                     : {
+                          ...cleanup,
                           [META_KEY]: {$set: getInitialItemsStateAndParamsMeta()},
-                      }),
-            });
+                      },
+            );
         }
     }
 }

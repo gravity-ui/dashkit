@@ -5,6 +5,7 @@ import type {Page} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
+import {containerRows} from './container-fixture';
 import {checked, dropPalette, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 
@@ -55,31 +56,29 @@ for (const empty of [true, false]) {
         const source = page.getByRole('button', {name: '+ Add', exact: true});
         const root = page.locator('.grid-stack').first();
         await root.waitFor();
-        const before = JSON.parse(
+        const before: Config = JSON.parse(
             checked(await page.locator('[data-qa="saved-config"]').textContent()),
-        ) as Config;
+        );
         await dropPalette(page, source, root, {x: 145, y: 5});
         await expect(page.locator('[data-qa="drop-count"]')).toHaveText('1');
-        const entry = JSON.parse(
+        const entry: Config['layout'][number] = JSON.parse(
             checked(await page.locator('[data-qa="drop-layout"]').textContent()),
-        ) as Config['layout'][number];
+        );
         assert.equal(entry.h, 6);
         assert.equal(entry.y, 0);
         await page.getByRole('button', {name: 'Apply drop', exact: true}).click();
         await expect
-            .poll(
-                async () =>
-                    (
-                        JSON.parse(
-                            checked(await page.locator('[data-qa="saved-config"]').textContent()),
-                        ) as Config
-                    ).items.length,
-            )
+            .poll(async () => {
+                const config: Config = JSON.parse(
+                    checked(await page.locator('[data-qa="saved-config"]').textContent()),
+                );
+                return config.items.length;
+            })
             .toBe(before.items.length + 1);
-        const after = JSON.parse(
+        const after: Config = JSON.parse(
             checked(await page.locator('[data-qa="saved-config"]').textContent()),
-        ) as Config;
-        assert.equal(checked(after.layout.find(({i}) => i !== 'child')).h, 6);
+        );
+        assert.equal(checked(after.layout.find(({i, subGrid}) => !subGrid && i !== 'child')).h, 6);
         evidence.push({empty, before, entry, after});
     });
 }
@@ -103,9 +102,9 @@ for (const nested of [false, true]) {
             y: 5,
         });
         await expect(page.locator('[data-qa="drop-count"]')).toHaveText('1');
-        const entry = JSON.parse(
+        const entry: Config['layout'][number] = JSON.parse(
             checked(await page.locator('[data-qa="drop-layout"]').textContent()),
-        ) as Config['layout'][number];
+        );
         assert.equal(entry.i, 'caller-preview-id');
         assert.equal(entry.containerId, nested ? 'allowed' : undefined);
         await page.getByRole('button', {name: 'Cancel drop', exact: true}).click();
@@ -124,9 +123,7 @@ test('palette overlay leave clears preview and restores displaced containers imm
     const saved = page.locator('[data-qa="saved-config"]');
     const before = await saved.textContent();
     const boxY = () =>
-        page
-            .locator('[data-dashkit-id="box"]')
-            .evaluate((el) => (el as NativeElement).gridstackNode.y);
+        page.locator('[data-dashkit-id="box"]').evaluate((el: NativeElement) => el.gridstackNode.y);
     await hover(page);
     assert.equal(await boxY(), 2);
     const overlay = checked(await page.locator('[data-palette-overlay]').boundingBox());
@@ -145,9 +142,9 @@ test('native widget respects blocked container admission membership', async ({pa
     await page.goto(storyUrl('tests-gridstack--palette-document', {admission: true, native: true}));
     const host = page.locator('[data-dashkit-id="existing"]');
     await host.waitFor();
-    const before = JSON.parse(
+    const before: Config = JSON.parse(
         checked(await page.locator('[data-qa="saved-config"]').textContent()),
-    ) as Config;
+    );
     const source = checked(await host.boundingBox()),
         target = checked(
             await page.locator('[data-dashkit-id="blocked"] .grid-stack').boundingBox(),
@@ -162,10 +159,10 @@ test('native widget respects blocked container admission membership', async ({pa
         'blocked',
     );
     await expect(host).toHaveCount(1);
-    const after = JSON.parse(
+    const after: Config = JSON.parse(
         checked(await page.locator('[data-qa="saved-config"]').textContent()),
-    ) as Config;
+    );
     assert.equal(after.layout[0].containerId, undefined);
-    assert.deepEqual(after.containers, before.containers);
+    assert.deepEqual(containerRows(after.layout), containerRows(before.layout));
     evidence.push({before, after});
 });

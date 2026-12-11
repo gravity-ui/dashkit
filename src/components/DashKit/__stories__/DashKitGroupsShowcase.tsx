@@ -21,6 +21,7 @@ import {cn} from '../../../utils/cn';
 
 import {Demo, DemoRow} from './Demo';
 import {fixedGroup, getConfig} from './utils';
+import type {ShowcaseProps} from './utils';
 
 import './DashKitShowcase.scss';
 
@@ -29,7 +30,7 @@ const b = cn('stories-dashkit-showcase');
 const MAX_ROWS = 2;
 const GRID_COLUMNS = 36;
 
-export const DashKitGroupsShowcase: React.FC = () => {
+export const DashKitGroupsShowcase: React.FC<ShowcaseProps> = ({Renderer}) => {
     const [editMode, setEditMode] = React.useState(true);
     const [headerInteractions, setHeaderInteractions] = React.useState(true);
 
@@ -185,7 +186,7 @@ export const DashKitGroupsShowcase: React.FC = () => {
 
             setConfig({
                 ...config,
-                layout: DashKit.reflowLayout({
+                layout: Renderer.reflowLayout({
                     newLayoutItem: copyItem,
                     layout: config.layout.filter(({i}) => i !== itemId),
                     groups,
@@ -221,7 +222,7 @@ export const DashKitGroupsShowcase: React.FC = () => {
         ];
 
         return controls;
-    }, [config, groups, setConfig]);
+    }, [Renderer, config, groups]);
 
     const onDrop = React.useCallback<Exclude<DashKitProps['onDrop'], undefined>>(
         (dropProps) => {
@@ -244,7 +245,7 @@ export const DashKitGroupsShowcase: React.FC = () => {
             }
 
             if (data) {
-                const newConfig = DashKit.setItem({
+                const newConfig = Renderer.setItem({
                     item: {
                         data,
                         type,
@@ -262,7 +263,7 @@ export const DashKitGroupsShowcase: React.FC = () => {
 
             dropProps.commit();
         },
-        [config, groups],
+        [Renderer, config, groups],
     );
 
     const updateConfigOrder = React.useCallback<ItemManipulationCallback>(
@@ -324,15 +325,15 @@ export const DashKitGroupsShowcase: React.FC = () => {
                     </div>
                 </DemoRow>
                 <DemoRow title="Component view">
-                    <DashKit
+                    <Renderer
                         editMode={editMode}
                         groups={groups}
                         config={config}
                         onChange={onChange}
                         onDrop={onDrop}
                         overlayMenuItems={overlayMenuItems}
-                        onDragStart={updateConfigOrder}
-                        onResizeStart={updateConfigOrder}
+                        onDragStart={Renderer === DashKit ? updateConfigOrder : undefined}
+                        onResizeStart={Renderer === DashKit ? updateConfigOrder : undefined}
                         context={context}
                     />
                     <ActionPanel items={items} />

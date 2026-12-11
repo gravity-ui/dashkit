@@ -8,9 +8,11 @@ import {DashKit} from '../../../src/components/DashKit/DashKit';
 import type {DashKitLayoutRef} from '../../../src/components/DashKit/DashKitBase';
 import {DashKitDnDWrapper} from '../../../src/components/DashKitDnDWrapper/DashKitDnDWrapper';
 import {requireValue} from '../../../src/components/GridStack/invariants';
-import type {GridStackConfig} from '../../../src/gridstack';
 import {DashKitGridStack} from '../../../src/gridstack';
-import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
+import type {Config} from '../../../src/shared';
+import type {DashKitGroup, PluginWidgetProps, ReactGridLayoutProps} from '../../../src/typings';
+import type {ContainerRow} from '../container-fixture';
+import {containerRows, withContainerRows} from '../container-fixture';
 
 import {PaletteDocument as PaletteDocumentFixture} from './PaletteDocument';
 import {PreviewOverlap as PreviewOverlapFixture} from './PreviewOverlap';
@@ -84,7 +86,7 @@ DashKitGridStack.reloadPlugins({
     renderer: (props, ref) => <Widget {...props} ref={ref} />,
 });
 
-const initial: GridStackConfig = {
+const initial: Config = {
     salt: 'public-gridstack-contract',
     counter: 1,
     aliases: {},
@@ -119,7 +121,7 @@ function Contract({
 }) {
     const Component = legacy ? DashKit : DashKitGridStack;
     const canvasWidth = zones ? 320 : 640;
-    const [config, setConfig] = React.useState<GridStackConfig>(() => {
+    const [config, setConfig] = React.useState<Config>(() => {
         if (mode === 'budget' || mode === 'horizontal') {
             return {
                 ...initial,
@@ -152,22 +154,20 @@ function Contract({
             };
         }
         if (nested) {
-            return {
-                ...initial,
-                layoutVersion: 2,
-                containers: [
-                    {
-                        id: 'panel',
-                        x: 340,
-                        y: 20,
-                        w: 280,
-                        h: 260,
+            return withContainerRows({...initial}, [
+                {
+                    i: 'panel',
+                    x: 340,
+                    y: 20,
+                    w: 280,
+                    h: 260,
+                    subGrid: {
                         padding: [12, 20, 24, 16],
                         gap: [8, 6],
                         grid: {cols: 12, rowHeight: 18, compactType: null},
                     },
-                ],
-            };
+                } satisfies ContainerRow,
+            ]);
         }
         if (zones) {
             return {
@@ -230,7 +230,6 @@ function Contract({
                 lastConfig.current = {
                     ...lastConfig.current,
                     layout: event.layout,
-                    ...(event.containers ? {containers: event.containers, layoutVersion: 2} : {}),
                 };
                 if (silent) {
                     event.preventDefault();
@@ -252,7 +251,7 @@ function Contract({
                           </div>
                       )
                     : undefined,
-                gridProperties: () => {
+                gridProperties: (): ReactGridLayoutProps => {
                     if (mode === 'budget' || mode === 'horizontal') {
                         return {
                             cols: 12,
@@ -272,8 +271,8 @@ function Contract({
                     return {
                         cols: zones ? 320 : 640,
                         rowHeight: 1,
-                        margin: [0, 0] as [number, number],
-                        containerPadding: [0, 0] as [number, number],
+                        margin: [0, 0],
+                        containerPadding: [0, 0],
                         compactType: mode === 'nowrap' ? 'horizontal-nowrap' : null,
                         autoSize: false,
                         allowOverlap: !occupied && mode !== 'collision' && mode !== 'nowrap',
@@ -282,26 +281,15 @@ function Contract({
                         width: zones ? 320 : 640,
                         isBounded: !zones,
                         style: {height: 400},
-                        resizeHandles: (mode === 'edges'
-                            ? ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
-                            : ['nw', 'ne', 'sw', 'se']) as (
-                            | 'n'
-                            | 's'
-                            | 'e'
-                            | 'w'
-                            | 'nw'
-                            | 'ne'
-                            | 'sw'
-                            | 'se'
-                        )[],
+                        resizeHandles:
+                            mode === 'edges'
+                                ? ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
+                                : ['nw', 'ne', 'sw', 'se'],
                         transformScaleRef: mode === 'scalar' ? undefined : scaleRef,
                         transformScale: mode === 'scalar' && explicitScale ? scale : undefined,
-                        ...(mode === 'custom'
-                            ? {
-                                  resizeHandle: (
-                                      direction: string,
-                                      handleRef?: React.Ref<HTMLSpanElement>,
-                                  ) => (
+                        resizeHandle:
+                            mode === 'custom'
+                                ? (direction: string, handleRef?: React.Ref<HTMLSpanElement>) => (
                                       <span
                                           ref={handleRef}
                                           className={`react-resizable-handle react-resizable-handle-${direction}`}
@@ -313,9 +301,8 @@ function Contract({
                                               background: '#5169d4',
                                           }}
                                       />
-                                  ),
-                              }
-                            : {}),
+                                  )
+                                : undefined,
                         onLayoutChange: (layout) =>
                             callbacks.current.push({
                                 phase: 'grid',
@@ -548,12 +535,11 @@ function Contract({
                                 placeholder: event.placeholder,
                             })
                         }
-                        onDrop={({itemLayout, newLayout, containers, commit, dragProps}) => {
+                        onDrop={({itemLayout, newLayout, commit, dragProps}) => {
                             setDrops((count) => count + 1);
                             const next = Component.setItem({
                                 config: {
                                     ...lastConfig.current,
-                                    ...(containers ? {containers} : {}),
                                 },
                                 item: {type: dragProps.type, data: {}, layout: itemLayout},
                                 options: {updateLayout: newLayout},
@@ -578,7 +564,7 @@ export default {
     title: 'Tests/GridStack',
     component: Contract,
     args: {legacy: false, occupied: false},
-} as Meta;
+} satisfies Meta;
 export const ReportCanvas: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 export const NestedContainers: StoryFn = () => <Contract nested />;
 
@@ -609,7 +595,7 @@ export const ImplicitCssZoom: StoryFn<typeof Contract> = (args) => (
 );
 
 export const HeightCompatibility: StoryFn = () => {
-    const document: GridStackConfig = {
+    const document: Config = {
         ...initial,
         items: [initial.items[0]],
         layout: [{i: 'a', parent: 'short', x: 0, y: 0, w: 3, h: 1}],
@@ -648,44 +634,54 @@ function PortalZone({explicit = false, fixed = false}: {explicit?: boolean; fixe
     const [pinned, setPinned] = React.useState(false);
     const [events, setEvents] = React.useState(0);
     const parent = pinned ? 'fixed' : 'main';
-    const config = React.useMemo<GridStackConfig>(
-        () => ({
-            ...initial,
-            layoutVersion: 2,
-            layout: [
-                {i: 'a', parent, x: 0, y: 0, w: 3, h: 2, minW: 1, minH: 1},
-                {i: 'b', parent, containerId: 'panel', x: 0, y: 0, w: 6, h: 2, minW: 1, minH: 1},
-            ],
-            containers: [
+    const config = React.useMemo<Config>(() => {
+        const layout = [
+            {i: 'a', parent, x: 0, y: 0, w: 3, h: 2, minW: 1, minH: 1},
+            {i: 'b', containerId: 'panel', x: 0, y: 0, w: 6, h: 2, minW: 1, minH: 1},
+        ];
+
+        return withContainerRows(
+            {
+                ...initial,
+                layout,
+            },
+            [
                 {
-                    id: 'panel',
+                    i: 'panel',
                     parent,
                     x: 4,
                     y: 0,
                     w: 6,
                     h: 6,
-                    padding: [3, 7, 5, 11],
-                    gap: [4, 2],
-                    grid: {cols: 12, rowHeight: 18, compactType: null},
-                },
+                    subGrid: {
+                        padding: [3, 7, 5, 11],
+                        gap: [4, 2],
+                        grid: {cols: 12, rowHeight: 18, compactType: null},
+                    },
+                } satisfies ContainerRow,
             ],
-        }),
-        [parent],
-    );
+        );
+    }, [parent]);
     const groups = React.useMemo<DashKitGroup[]>(
         () =>
             ['main', ...(pinned ? ['fixed'] : [])].map((id) => ({
                 id,
-                gridProperties: () => ({
-                    cols: 12,
-                    rowHeight: 18,
-                    compactType: null,
-                    margin: [8, 6],
-                    containerPadding: [0, 0],
-                    autoSize: !fixed,
-                    ...(explicit ? {width: 384} : {}),
-                    style: {height: fixed ? 180 : undefined, ...(explicit ? {width: 384} : {})},
-                }),
+                gridProperties: () => {
+                    const properties: ReactGridLayoutProps = {
+                        cols: 12,
+                        rowHeight: 18,
+                        compactType: null,
+                        margin: [8, 6],
+                        containerPadding: [0, 0],
+                        autoSize: !fixed,
+                        style: {height: fixed ? 180 : undefined},
+                    };
+                    if (explicit) {
+                        properties.width = 384;
+                        properties.style = {...properties.style, width: 384};
+                    }
+                    return properties;
+                },
                 render: (key, children) =>
                     id === 'fixed' && target ? (
                         createPortal(children, target, key)
@@ -730,70 +726,81 @@ export const PortalFlexZones: StoryFn = () => (
 );
 
 export const BoundedSubtrees: StoryFn = () => {
-    const [config, setConfig] = React.useState<GridStackConfig>({
-        ...initial,
-        items: initial.items.map((item) => ({...item, type: 'gridstack-budget-widget'})),
-        layoutVersion: 2,
-        layout: [
+    const [config, setConfig] = React.useState<Config>(
+        withContainerRows(
             {
-                i: 'a',
-                parent: 'left',
-                containerId: 'small',
-                x: 0,
-                y: 0,
-                w: 6,
-                h: 2,
+                ...initial,
+                items: initial.items.map((item) => ({...item, type: 'gridstack-budget-widget'})),
+                layout: [
+                    {
+                        i: 'a',
+                        parent: 'left',
+                        containerId: 'small',
+                        x: 0,
+                        y: 0,
+                        w: 6,
+                        h: 2,
+                    },
+                    {i: 'b', parent: 'left', containerId: 'twig', x: 0, y: 0, w: 3, h: 2},
+                ],
             },
-            {i: 'b', parent: 'left', containerId: 'twig', x: 0, y: 0, w: 3, h: 2},
-        ],
-        containers: [
-            {
-                id: 'target',
-                parent: 'right',
-                x: 0,
-                y: 0,
-                w: 12,
-                h: 10,
-                padding: [0, 0, 0, 0],
-                gap: [0, 0],
-                grid: {cols: 12, rowHeight: 18, compactType: null, maxRows: 10},
-            },
-            {
-                id: 'small',
-                parent: 'left',
-                x: 20,
-                y: 20,
-                w: 80,
-                h: 80,
-                padding: [4, 6, 8, 10],
-                gap: [4, 2],
-                grid: {cols: 12, rowHeight: 18, compactType: null},
-            },
-            {
-                id: 'twig',
-                parent: 'left',
-                containerId: 'small',
-                x: 6,
-                y: 0,
-                w: 6,
-                h: 2,
-                padding: [0, 0, 0, 0],
-                gap: [0, 0],
-                grid: {cols: 6, rowHeight: 10, compactType: null},
-            },
-            {
-                id: 'large',
-                parent: 'left',
-                x: 10,
-                y: 180,
-                w: 300,
-                h: 190,
-                padding: [0, 0, 0, 0],
-                gap: [0, 0],
-                grid: {cols: 12, rowHeight: 18, compactType: null},
-            },
-        ],
-    });
+            [
+                {
+                    i: 'target',
+                    parent: 'right',
+                    x: 0,
+                    y: 0,
+                    w: 12,
+                    h: 10,
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 12, rowHeight: 18, compactType: null, maxRows: 10},
+                    },
+                } satisfies ContainerRow,
+                {
+                    i: 'small',
+                    parent: 'left',
+                    x: 20,
+                    y: 20,
+                    w: 80,
+                    h: 80,
+                    subGrid: {
+                        padding: [4, 6, 8, 10],
+                        gap: [4, 2],
+                        grid: {cols: 12, rowHeight: 18, compactType: null},
+                    },
+                } satisfies ContainerRow,
+                {
+                    i: 'twig',
+                    parent: 'left',
+                    containerId: 'small',
+                    x: 6,
+                    y: 0,
+                    w: 6,
+                    h: 2,
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 6, rowHeight: 10, compactType: null},
+                    },
+                } satisfies ContainerRow,
+                {
+                    i: 'large',
+                    parent: 'left',
+                    x: 10,
+                    y: 180,
+                    w: 300,
+                    h: 190,
+                    subGrid: {
+                        padding: [0, 0, 0, 0],
+                        gap: [0, 0],
+                        grid: {cols: 12, rowHeight: 18, compactType: null},
+                    },
+                } satisfies ContainerRow,
+            ],
+        ),
+    );
     const [allowPalette, setAllowPalette] = React.useState(true);
     const [drops, setDrops] = React.useState(0);
     const previous = React.useRef(config);
@@ -867,9 +874,9 @@ export const BoundedSubtrees: StoryFn = () => {
                     config={config}
                     groups={groups}
                     editMode
-                    onDrop={({itemLayout, newLayout, containers, commit, dragProps}) => {
+                    onDrop={({itemLayout, newLayout, commit, dragProps}) => {
                         const next = DashKitGridStack.setItem({
-                            config: {...config, ...(containers ? {containers} : {})},
+                            config,
                             item: {type: dragProps.type, data: {}, layout: itemLayout},
                             options: {updateLayout: newLayout},
                             groups,
@@ -894,7 +901,7 @@ export const BoundedSubtrees: StoryFn = () => {
 };
 
 export const ConvertedFit: StoryFn = () => {
-    const [config, setConfig] = React.useState<GridStackConfig>({
+    const [config, setConfig] = React.useState<Config>({
         ...initial,
         items: initial.items.map((item) => ({...item, type: 'gridstack-budget-widget'})),
         layout: [
@@ -965,24 +972,29 @@ export const StrictLifecycle: StoryFn<typeof Contract> = (args) => (
 export const LegacyScaleContinuation: StoryFn = () => <Contract legacy />;
 
 export const NestedBounds: StoryFn = () => {
-    const [config, setConfig] = React.useState<GridStackConfig>({
-        ...initial,
-        items: [{...initial.items[1], type: 'gridstack-budget-widget'}],
-        layout: [{i: 'b', x: 2, y: 2, w: 4, h: 3, containerId: 'panel'}],
-        layoutVersion: 2,
-        containers: [
+    const [config, setConfig] = React.useState<Config>(
+        withContainerRows(
             {
-                id: 'panel',
-                x: 100,
-                y: 20,
-                w: 280,
-                h: 260,
-                padding: [12, 20, 24, 16],
-                gap: [8, 6],
-                grid: {cols: 12, rowHeight: 18, compactType: null, allowOverlap: true},
+                ...initial,
+                items: [{...initial.items[1], type: 'gridstack-budget-widget'}],
+                layout: [{i: 'b', x: 2, y: 2, w: 4, h: 3, containerId: 'panel'}],
             },
-        ],
-    });
+            [
+                {
+                    i: 'panel',
+                    x: 100,
+                    y: 20,
+                    w: 280,
+                    h: 260,
+                    subGrid: {
+                        padding: [12, 20, 24, 16],
+                        gap: [8, 6],
+                        grid: {cols: 12, rowHeight: 18, compactType: null, allowOverlap: true},
+                    },
+                } satisfies ContainerRow,
+            ],
+        ),
+    );
     const previous = React.useRef(config);
     const [events, setEvents] = React.useState(0);
     const [drops, setDrops] = React.useState(0);
@@ -1014,15 +1026,24 @@ export const NestedBounds: StoryFn = () => {
                     <button
                         key={maxRows}
                         onClick={() =>
-                            setConfig((value) => ({
-                                ...value,
-                                containers: requireValue(value.containers, 'saved containers').map(
-                                    (container) => ({
-                                        ...container,
-                                        grid: {...container.grid, maxRows},
-                                    }),
+                            setConfig((value) =>
+                                withContainerRows(
+                                    {...value},
+                                    requireValue(
+                                        containerRows(value.layout),
+                                        'saved containers',
+                                    ).map(
+                                        (container) =>
+                                            ({
+                                                ...container,
+                                                subGrid: {
+                                                    ...container.subGrid,
+                                                    grid: {...container.subGrid.grid, maxRows},
+                                                },
+                                            }) satisfies ContainerRow,
+                                    ),
                                 ),
-                            }))
+                            )
                         }
                     >
                         Cap {maxRows}
@@ -1040,6 +1061,7 @@ export const NestedBounds: StoryFn = () => {
                                     w: 3.5,
                                     h: 8,
                                 },
+                                ...containerRows(value.layout),
                             ],
                         }))
                     }
@@ -1050,17 +1072,18 @@ export const NestedBounds: StoryFn = () => {
                     <button
                         key={height}
                         onClick={() =>
-                            setConfig((value) => ({
-                                ...value,
-                                items: [],
-                                layout: [],
-                                containers: requireValue(value.containers, 'saved containers').map(
-                                    (container) => ({
+                            setConfig((value) =>
+                                withContainerRows(
+                                    {...value, items: [], layout: []},
+                                    requireValue(
+                                        containerRows(value.layout),
+                                        'saved containers',
+                                    ).map((container) => ({
                                         ...container,
                                         h: 36 + height,
-                                    }),
+                                    })),
                                 ),
-                            }))
+                            )
                         }
                     >
                         Empty content {height}
@@ -1090,11 +1113,11 @@ export const NestedBounds: StoryFn = () => {
                             setConfig(next);
                             setEvents((count) => count + 1);
                         }}
-                        onDrop={({itemLayout, newLayout, containers, commit, dragProps}) => {
+                        onDrop={({itemLayout, newLayout, commit, dragProps}) => {
                             previous.current = config;
                             setConfig(
                                 DashKitGridStack.setItem({
-                                    config: {...config, ...(containers ? {containers} : {})},
+                                    config,
                                     groups,
                                     item: {type: dragProps.type, data: {}, layout: itemLayout},
                                     options: {updateLayout: newLayout},

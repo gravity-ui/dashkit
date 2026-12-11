@@ -1,8 +1,8 @@
 import {DEFAULT_GROUP} from '../../constants/common';
-import type {GridStackContainer} from '../../shared';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey} from './document';
+import type {ResolvedContainer, resolveLayout} from './document';
 import type {EngineMode} from './engine';
 import {getContainerMaxRows} from './geometry';
 import {requireValue} from './invariants';
@@ -15,12 +15,13 @@ export function getGridProperties(
     key: string,
     defaults: ReactGridLayoutProps,
     groups?: DashKitGroup[],
-    containers?: GridStackContainer[],
+    containers?: ResolvedContainer[],
 ): GridProperties {
     if (key.startsWith('container:')) {
+        const id = key.slice('container:'.length);
         const container = requireValue(
-            containers?.find(({id}) => key === `container:${id}`),
-            'container descriptor',
+            containers?.find((entry) => entry.id === id),
+            `container descriptor for "${id}"`,
         );
         const zone = getGridProperties(
             `zone:${container.parent || DEFAULT_GROUP}`,
@@ -42,6 +43,7 @@ export function getGridProperties(
             droppingItem: zone.droppingItem,
             autoSize: false,
             ...container.grid,
+            allowOverlap: container.grid.allowOverlap ?? false,
             width: undefined,
             style: undefined,
             verticalCompact: undefined,
@@ -72,4 +74,25 @@ export function getEngineMode(properties: ReactGridLayoutProps): EngineMode {
         allowOverlap: properties.allowOverlap,
         preventCollision: properties.preventCollision,
     };
+}
+
+export function validateNestedLayout(
+    {rows, containers}: ReturnType<typeof resolveLayout>,
+    defaults: ReactGridLayoutProps,
+    groups?: DashKitGroup[],
+) {
+    for (const entry of rows) {
+        if (!entry.containerId) {
+            continue;
+        }
+        const props = getGridProperties(getGridKey(entry), defaults, groups, containers);
+        if (
+            entry.y + entry.h > requireValue(props.maxRows, 'props.maxRows') + 1e-7 ||
+            entry.x + entry.w > props.cols
+        ) {
+            throw new Error(
+                `DashKitGridStack: child "${entry.i}" exceeds its container content bounds`,
+            );
+        }
+    }
 }

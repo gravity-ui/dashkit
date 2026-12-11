@@ -1,10 +1,9 @@
-import type {ConfigLayout, GridStackContainer} from '../shared';
+import type {ConfigLayout} from '../shared';
 
 /**
  * @experimental This API can change in minor releases.
  */
-export type DashKitLayoutPatch = Pick<ConfigLayout, 'i'> &
-    Partial<Pick<ConfigLayout, 'x' | 'y' | 'w' | 'h' | 'parent' | 'containerId'>>;
+export type DashKitLayoutPatch = Pick<ConfigLayout, 'i'> & Partial<Omit<ConfigLayout, 'i'>>;
 
 /**
  * @experimental This API can change in minor releases.
@@ -21,8 +20,6 @@ export type DashKitChangeEvent = DashKitBaseEvent & {
     patches: DashKitLayoutPatch[];
     layout: ConfigLayout[];
     previousLayout: ConfigLayout[];
-    containers?: GridStackContainer[];
-    previousContainers?: GridStackContainer[];
 };
 
 /**

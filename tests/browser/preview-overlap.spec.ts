@@ -21,7 +21,7 @@ for (const {legacy, nested, initialCompactType} of [
             page
                 .locator('[data-qa="preview-overlap-config"]')
                 .textContent()
-                .then((text) => JSON.parse(checked(text)) as Config);
+                .then((text): Config => JSON.parse(checked(text)));
         const host = (id: string) =>
             page.locator(
                 `[data-dashkit-id="${id}"], [data-dashkit-engine="legacy"] .react-grid-layout > .react-grid-item:has([data-contract-widget="${id}"])`,
@@ -168,7 +168,7 @@ for (const {legacy, nested, initialCompactType} of [
         assert.equal(added.h, 2);
         assert(
             placed.layout
-                .filter(({i}) => i !== 'added')
+                .filter(({i, containerId}) => i !== 'added' && containerId === added.containerId)
                 .every(
                     (entry) =>
                         !(
@@ -201,7 +201,7 @@ for (const {legacy, nested, initialCompactType} of [
                 await host('b').waitFor();
                 if (!legacy) {
                     const mode = await host('b').evaluate(
-                        (el) => (el as NativeElement).gridstackNode.grid.engine.mode,
+                        (el: NativeElement) => el.gridstackNode.grid.engine.mode,
                     );
                     assert.equal(mode.compactType, compactType);
                     assert.equal(mode.allowOverlap, allowOverlap);
@@ -214,7 +214,9 @@ for (const {legacy, nested, initialCompactType} of [
                 ) {
                     await drag('a', 300, dy);
                 } else {
-                    await drag('b', -300, dy);
+                    // Horizontal compaction starts b at x=4, where a 300px drag exits the viewport.
+                    const dx = !allowOverlap && compactType?.startsWith('horizontal') ? -200 : -300;
+                    await drag('b', dx, dy);
                 }
                 await page.waitForFunction(() => {
                     function required<T>(value: T | null | undefined): T {

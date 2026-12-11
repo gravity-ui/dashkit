@@ -1,26 +1,4 @@
 /** @jest-environment jsdom */
-jest.mock('@gravity-ui/icons', () => ({Ellipsis: 'ellipsis', Gear: 'gear', Xmark: 'xmark'}));
-jest.mock('@gravity-ui/uikit', () => {
-    const ReactMock = require('react');
-    return {
-        Button: ({children}: {children?: unknown}) =>
-            ReactMock.createElement('button', null, children),
-        DropdownMenu: ({items}: {items: Array<{text: string; action: () => void; qa?: string}>}) =>
-            ReactMock.createElement(
-                'div',
-                null,
-                items.map((item, index) =>
-                    ReactMock.createElement(
-                        'button',
-                        {key: index, onClick: item.action, 'data-qa': item.qa},
-                        item.text,
-                    ),
-                ),
-            ),
-        Icon: () => null,
-    };
-});
-
 import React from 'react';
 
 import {act, fireEvent, render} from '@testing-library/react';
@@ -51,7 +29,7 @@ class Plugin extends React.Component<PluginWidgetProps> {
                 data-identity={this.identity}
                 onClick={() => this.props.onStateAndParamsChange({state: {clicked: true}})}
             >
-                {this.props.data.text as string}
+                {String(this.props.data.text ?? '')}
             </button>
         );
     }
@@ -79,7 +57,8 @@ test('desktop metadata and reload follow config order after removal, reorder and
     class Reloadable extends React.Component<PluginWidgetProps> {
         render = () => <span>{this.props.id}</span>;
         getMeta = () => Promise.resolve(this.props.id);
-        reload = (options: unknown) => reload(this.props.id, options);
+        reload = (options: {silentLoading: boolean; noVeil: boolean}) =>
+            reload(this.props.id, options);
     }
     const reloadType = 'native-reload-order';
     DashKitGridStack.reloadPlugins({
@@ -125,10 +104,18 @@ test('StrictMode mount/unmount cleans native DD and retains one live metadata re
             <DashKitGridStack ref={ref} config={config} editMode />
         </React.StrictMode>,
     );
-    const host = view.container.querySelector('[data-dashkit-id="a"]') as HTMLElement;
-    const grid = view.container.querySelector('.grid-stack') as HTMLElement & {
-        gridstack?: GridStack;
-    };
+    const host = requireValue(
+        view.container.querySelector<HTMLElement>('[data-dashkit-id="a"]'),
+        'mounted grid element',
+    );
+    const grid = requireValue(
+        view.container.querySelector<
+            HTMLElement & {
+                gridstack?: GridStack;
+            }
+        >('.grid-stack'),
+        'mounted grid element',
+    );
     expect(view.container.querySelectorAll('[data-identity]')).toHaveLength(1);
     expect(await Promise.all(requireValue(ref.current, 'DashKit ref').getItemsMeta())).toHaveLength(
         1,
@@ -560,7 +547,7 @@ test('static reflow retains input geometry and rejects unknown nested membership
         groups: [{gridProperties: () => ({cols: 12, compactType: 'vertical'})}],
     });
     expect(JSON.stringify(layout)).toBe(before);
-    const options = {layout, containers: []};
+    const options = {layout: layout};
     expect(DashKitGridStack.reflowLayout(options)).toEqual(DashKitGridStack.reflowLayout({layout}));
     const incoming = {i: 'nested', x: 0, y: 0, w: 1, h: 1, containerId: 'box'};
     expect(() => DashKitGridStack.reflowLayout({layout, newLayoutItem: incoming})).toThrow(
