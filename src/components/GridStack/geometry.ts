@@ -1,5 +1,5 @@
 import type {Config, ConfigLayout, ConfigSubGrid} from '../../shared';
-import type {ReactGridLayoutProps} from '../../typings';
+import type {ReactGridLayoutProps, WidgetLayout} from '../../typings';
 
 import {
     getGridKey,
@@ -34,6 +34,73 @@ export function visibleGeometry(
         top: layout.y * geometry.stepY,
         width: Math.max(0, layout.w * geometry.stepX - geometry.gapX),
         height: Math.max(0, layout.h * geometry.stepY - geometry.gapY),
+    };
+}
+
+type GridGeometry = ReturnType<typeof getGridGeometry>;
+
+export function convertConstraints(
+    entry: Partial<WidgetLayout>,
+    source: GridGeometry,
+    target: GridGeometry,
+    forAdmission = false,
+) {
+    const result: Partial<WidgetLayout> = {};
+    for (const key of ['minW', 'maxW', 'minH', 'maxH'] as const) {
+        const value = entry[key];
+        if (value === undefined) {
+            continue;
+        }
+        const horizontal = key.endsWith('W');
+        const pixels =
+            value * (horizontal ? source.stepX : source.stepY) -
+            (horizontal ? source.gapX : source.gapY);
+        const units =
+            (pixels + (horizontal ? target.gapX : target.gapY)) /
+            (horizontal ? target.stepX : target.stepY);
+        const rounded = key.startsWith('min') ? Math.ceil(units) : Math.floor(units);
+        // Admission needs raw maxima; native GridStack treats zero maxima as unbounded.
+        result[key] = forAdmission && key.startsWith('max') ? rounded : Math.max(1, rounded);
+    }
+    return result;
+}
+
+export function convertDropDimensions(
+    entry: Partial<WidgetLayout>,
+    source: GridGeometry,
+    target: GridGeometry,
+    {width, height}: {width: number; height: number},
+) {
+    const constraints = convertConstraints(entry, source, target, true);
+    const {minW = 1, maxW = Infinity, minH = 1, maxH = Infinity} = constraints;
+    if (minW > maxW || minH > maxH) {
+        return undefined;
+    }
+    return {
+        ...constraints,
+        w: Math.round((width + target.gapX) / target.stepX),
+        h: Math.round((height + target.gapY) / target.stepY),
+    };
+}
+
+// Palette dimensions are expressed in root cells, even when the target is a nested grid.
+export function convertPaletteDropSize(
+    entry: Pick<WidgetLayout, 'w' | 'h' | 'minW' | 'maxW' | 'minH' | 'maxH'>,
+    source: GridGeometry,
+    target: GridGeometry,
+) {
+    const size = convertDropDimensions(entry, source, target, {
+        width: (Number.isFinite(entry.w) ? entry.w : source.cols) * source.stepX - source.gapX,
+        height: entry.h * source.stepY - source.gapY,
+    });
+    if (!size) {
+        return undefined;
+    }
+    const {w, h, minW = 1, maxW = Infinity, minH = 1, maxH = Infinity} = size;
+    return {
+        ...size,
+        w: Math.min(maxW, Math.max(minW, w)),
+        h: Math.min(maxH, Math.max(minH, h)),
     };
 }
 

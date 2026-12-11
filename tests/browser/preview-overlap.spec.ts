@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+import {expect} from '@playwright/test';
+
 import type {Config} from '../../src/shared';
 
 import {checked, dropPalette, storyUrl as fixtureUrl, test} from './fixtures';
@@ -259,5 +261,49 @@ for (const {legacy, nested, initialCompactType} of [
                 });
             }
         }
+    });
+}
+
+// Critical: yes. Pasting into a differently sized subgrid must preserve the copied size,
+// or a small copy can fill the group and displace saved widgets.
+for (const engine of ['legacy', 'gridstack']) {
+    test(`[${engine}] palette paste converts root dimensions to destination group cells`, async ({
+        page,
+    }) => {
+        const saved = async (): Promise<Config> =>
+            JSON.parse(
+                checked(await page.locator('[data-qa="preview-overlap-config"]').textContent()),
+            );
+        await page.goto(
+            fixtureUrl('tests-gridstack--preview-overlap', {
+                legacy: engine === 'legacy',
+                nested: true,
+                copiedSize: true,
+            }),
+        );
+        const canvas = page.locator(`[data-dashkit-engine="${engine}"]`);
+        const original = canvas.locator('[data-contract-widget="a"]');
+        await expect(original).toBeVisible();
+        const before = await saved();
+        const target = canvas
+            .locator('.react-grid-layout')
+            .filter({has: page.locator('[data-contract-widget="a"]')})
+            .last();
+        await dropPalette(page, page.getByRole('button', {name: '+ Paste', exact: true}), target, {
+            x: 140,
+            y: 155,
+        });
+        await expect(page.locator('[data-qa="preview-overlap-drops"]')).toHaveText('1');
+        const copy = canvas.locator('[data-contract-widget="added"]');
+        await expect(copy).toBeVisible();
+        const after = await saved();
+        const added = checked(after.layout.find(({i}) => i === 'added'));
+        expect(added).toMatchObject({containerId: 'box', w: 4, h: 2});
+        expect(after.items.slice(0, -1)).toEqual(before.items);
+        expect(after.layout.filter(({i}) => i !== added.i)).toEqual(before.layout);
+        const {width, height} = checked(await original.boundingBox());
+        const copied = checked(await copy.boundingBox());
+        expect(copied.width).toBeCloseTo(width);
+        expect(copied.height).toBeCloseTo(height);
     });
 }

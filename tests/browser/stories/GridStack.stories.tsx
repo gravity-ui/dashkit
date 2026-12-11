@@ -1133,7 +1133,7 @@ export const NestedBounds: StoryFn = () => {
 export const PreviewOverlap: StoryFn<typeof PreviewOverlapFixture> = (args) => (
     <PreviewOverlapFixture {...args} />
 );
-PreviewOverlap.args = {nested: false, allowOverlap: false, compactType: null};
+PreviewOverlap.args = {nested: false, allowOverlap: false, compactType: null, copiedSize: false};
 
 export const PaletteDocument: StoryFn<typeof PaletteDocumentFixture> = (args) => (
     <PaletteDocumentFixture {...args} />

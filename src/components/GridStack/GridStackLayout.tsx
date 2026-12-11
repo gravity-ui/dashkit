@@ -31,6 +31,9 @@ import {
 import {DashKitEngine} from './engine';
 import {
     GridStackWidthError,
+    convertConstraints,
+    convertDropDimensions,
+    convertPaletteDropSize,
     getGridGeometry,
     getRestoredRootLayouts,
     validateGridStackGeometry,
@@ -88,9 +91,6 @@ const position = (id: string, node: Pick<GridStackNode, 'x' | 'y' | 'w' | 'h'>):
     w: requireValue(node.w, 'node.w'),
     h: requireValue(node.h, 'node.h'),
 });
-
-const hasInvertedConstraints = ({minW = 1, maxW, minH = 1, maxH}: Partial<WidgetLayout>) =>
-    (maxW !== undefined && minW > maxW) || (maxH !== undefined && minH > maxH);
 
 const gridDepth = ({grid}: GridRecord) => {
     let depth = 0;
@@ -760,10 +760,10 @@ class GridStackCanvas extends React.PureComponent {
         }
         const inheritedConstraints =
             entry.containerId && !container
-                ? this.convertConstraints(
+                ? convertConstraints(
                       entry,
-                      this.grids.get(`zone:${entry.parent || DEFAULT_GROUP}`) || record,
-                      record,
+                      (this.grids.get(`zone:${entry.parent || DEFAULT_GROUP}`) || record).geometry,
+                      record.geometry,
                   )
                 : entry;
 
@@ -1282,32 +1282,6 @@ class GridStackCanvas extends React.PureComponent {
             }),
         );
     }
-    private convertConstraints(
-        entry: Partial<WidgetLayout>,
-        source: GridRecord,
-        target: GridRecord,
-        forAdmission = false,
-    ) {
-        const result: Partial<WidgetLayout> = {};
-        for (const key of ['minW', 'maxW', 'minH', 'maxH'] as const) {
-            const value = entry[key];
-            if (value === undefined) {
-                continue;
-            }
-            const horizontal = key.endsWith('W');
-            const pixels =
-                value * (horizontal ? source.geometry.stepX : source.geometry.stepY) -
-                (horizontal ? source.geometry.gapX : source.geometry.gapY);
-            const units =
-                (pixels + (horizontal ? target.geometry.gapX : target.geometry.gapY)) /
-                (horizontal ? target.geometry.stepX : target.geometry.stepY);
-            const rounded = key.startsWith('min') ? Math.ceil(units) : Math.floor(units);
-            // Admission needs raw maxima; native GridStack treats zero maxima as unbounded.
-            result[key] = forAdmission && key.startsWith('max') ? rounded : Math.max(1, rounded);
-        }
-        return result;
-    }
-
     private convertedDropSize(
         id: string,
         node: GridStackNode,
@@ -1319,10 +1293,10 @@ class GridStackCanvas extends React.PureComponent {
             return {w: requireValue(node.w, 'node.w'), h: requireValue(node.h, 'node.h')};
         }
         const visible = this.active || visibleGeometry(position(id, node), source.geometry);
-        const size = this.convertDropDimensions(
+        const size = convertDropDimensions(
             this.active?.oldItem || node,
-            source,
-            target,
+            source.geometry,
+            target.geometry,
             visible,
         );
         if (!size) {
@@ -1333,24 +1307,6 @@ class GridStackCanvas extends React.PureComponent {
             ...size,
             w: Math.max(minW, Math.min(container ? Infinity : target.geometry.cols, maxW, w)),
             h: Math.max(minH, Math.min(maxH, h)),
-        };
-    }
-
-    private convertDropDimensions(
-        entry: Partial<WidgetLayout>,
-        source: GridRecord,
-        target: GridRecord,
-        {width, height}: {width: number; height: number},
-    ) {
-        const constraints = this.convertConstraints(entry, source, target, true);
-        if (hasInvertedConstraints(constraints)) {
-            return undefined;
-        }
-        const {gapX, gapY, stepX, stepY} = target.geometry;
-        return {
-            w: Math.round((width + gapX) / stepX),
-            h: Math.round((height + gapY) / stepY),
-            ...constraints,
         };
     }
 
@@ -1652,7 +1608,7 @@ class GridStackCanvas extends React.PureComponent {
                 );
                 record.grid.update(
                     host.el,
-                    this.convertConstraints(active.oldItem, source, record),
+                    convertConstraints(active.oldItem, source.geometry, record.geometry),
                 );
                 record.grid.engine.moveNodeCheck(host.el.gridstackNode, {
                     w: Math.max(
@@ -1749,21 +1705,12 @@ class GridStackCanvas extends React.PureComponent {
             ...this.context.dragOverPlugin.defaultLayout,
             ...this.context.dragProps?.layout,
         };
-        const {cols, gapX, gapY, stepX, stepY} = source.geometry;
         const defaults = record.containerId
-            ? this.convertDropDimensions(raw, source, record, {
-                  width: (Number.isFinite(raw.w) ? raw.w : cols) * stepX - gapX,
-                  height: raw.h * stepY - gapY,
-              })
+            ? convertPaletteDropSize(raw, source.geometry, record.geometry)
             : undefined;
         if (record.containerId && !defaults) {
             this.clearPreview();
             return;
-        }
-        if (defaults) {
-            const {minW = 1, maxW = Infinity, minH = 1, maxH = Infinity} = defaults;
-            defaults.w = Math.min(maxW, Math.max(1, minW, defaults.w));
-            defaults.h = Math.min(maxH, Math.max(1, minH, defaults.h));
         }
         const layout = this.readDocument();
         const sizes = this.context.onDropDragOver(

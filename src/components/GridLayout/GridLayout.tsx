@@ -13,6 +13,7 @@ import type {DashKitContextValue} from '../../context';
 import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout, DraggedOverItem} from '../../shared';
 import {resolveLayoutGroup} from '../../utils';
+import type {RegisterManagerPluginLayout} from '../../utils/register-manager';
 import GridItem from '../GridItem/GridItem';
 import {
     hasNestedLayout,
@@ -20,6 +21,7 @@ import {
     resolveLayout,
     validateLayout,
 } from '../GridStack/document';
+import {convertPaletteDropSize, getGridGeometry} from '../GridStack/geometry';
 import {getGridProperties, validateNestedLayout} from '../GridStack/grid-properties';
 
 import {GroupLayout} from './GroupLayout';
@@ -835,13 +837,19 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
         }
 
         if (dragOverPlugin) {
+            const defaults = destination
+                ? this.getNestedPaletteDropSize(e, root, properties, dragOverPlugin.defaultLayout)
+                : undefined;
+            if (destination && !defaults) {
+                return false;
+            }
             return onDropDragOver(
                 e,
                 root,
                 properties,
                 layout,
                 undefined,
-                undefined,
+                defaults,
                 destination?.id,
             );
         }
@@ -1111,6 +1119,36 @@ export default class GridLayout extends React.PureComponent<GridLayoutProps, Gri
             );
         }
     }
+    private getNestedPaletteDropSize(
+        event: DragOverEvent,
+        rootGroup: string,
+        targetProperties: ReactGridLayoutProps,
+        defaultLayout: RegisterManagerPluginLayout,
+    ) {
+        const targetGrid = event.currentTarget;
+        if (!(targetGrid instanceof HTMLElement)) {
+            return undefined;
+        }
+        let rootGrid = targetGrid;
+        while (rootGrid.parentElement?.classList.contains('dashkit-rgl-subgrid')) {
+            const parentGrid = rootGrid.parentElement.closest<HTMLElement>('.react-grid-layout');
+            if (!parentGrid) {
+                return undefined;
+            }
+            rootGrid = parentGrid;
+        }
+        const rootWidth = rootGrid.clientWidth;
+        const targetWidth = targetGrid.clientWidth;
+        if (!rootWidth || !targetWidth) {
+            return undefined;
+        }
+        return convertPaletteDropSize(
+            {...defaultLayout, ...this.context.dragProps?.layout},
+            getGridGeometry(rootWidth, this.getLayoutAndPropsByGroup(rootGroup).properties),
+            getGridGeometry(targetWidth, targetProperties),
+        );
+    }
+
     private getNestedDocument(layout: ConfigLayout[]) {
         if (this.nestedDocument?.layout !== layout) {
             this.nestedDocument = {
