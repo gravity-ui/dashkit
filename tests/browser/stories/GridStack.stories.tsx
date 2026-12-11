@@ -138,6 +138,34 @@ function Contract({
                 ],
             };
         }
+        if (mode === 'nowrap' && nested && zones) {
+            return withGroupRows(
+                {
+                    ...initial,
+                    items: [...initial.items, {...initial.items[0], id: 'c'}],
+                    layout: [
+                        {i: 'a', x: 0, y: 0, w: 80, h: 100, parent: 'left'},
+                        {i: 'b', x: 80, y: 0, w: 90, h: 120, parent: 'left'},
+                        {i: 'c', x: 0, y: 0, w: 8, h: 4, containerId: 'panel'},
+                    ],
+                },
+                [
+                    {
+                        i: 'panel',
+                        x: 0,
+                        y: 0,
+                        w: 240,
+                        h: 180,
+                        parent: 'right',
+                        subGrid: {
+                            padding: [0, 0, 0, 0],
+                            gap: [0, 0],
+                            grid: {cols: 12, rowHeight: 18, compactType: null},
+                        },
+                    },
+                ],
+            );
+        }
         if (mode === 'collision' || mode === 'nowrap') {
             return {
                 ...initial,
@@ -273,7 +301,8 @@ function Contract({
                         rowHeight: 1,
                         margin: [0, 0],
                         containerPadding: [0, 0],
-                        compactType: mode === 'nowrap' ? 'horizontal-nowrap' : null,
+                        compactType:
+                            mode === 'nowrap' && id !== 'right' ? 'horizontal-nowrap' : null,
                         autoSize: false,
                         allowOverlap: !occupied && mode !== 'collision' && mode !== 'nowrap',
                         preventCollision: occupied || mode === 'collision',
@@ -576,6 +605,9 @@ export const Collision: StoryFn<typeof Contract> = (args) => (
 );
 export const HorizontalNowrap: StoryFn<typeof Contract> = (args) => (
     <Contract {...args} mode="nowrap" />
+);
+export const HorizontalNowrapWithNestedZone: StoryFn<typeof Contract> = (args) => (
+    <Contract {...args} mode="nowrap" zones nested />
 );
 export const CustomHandles: StoryFn<typeof Contract> = (args) => (
     <Contract {...args} mode="custom" />
