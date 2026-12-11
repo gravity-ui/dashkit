@@ -100,7 +100,7 @@ export class DashKitGridStack extends DashKitBase {
         item: SetConfigItem;
         namespace?: string;
         config: Config;
-        options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'> & {replaceLayoutRows?: boolean};
+        options?: Omit<AddNewItemOptions, 'reflowLayoutOptions'>;
         groups?: DashKitGroup[];
     }): Config {
         const document = validateConfig(config, groups);
@@ -118,11 +118,11 @@ export class DashKitGridStack extends DashKitBase {
             );
             return result;
         }
-        const {updateLayout, replaceLayoutRows = false, ...addOptions} = options;
+        const {updateLayout, ...addOptions} = options;
         const layoutConfig = updateLayout
             ? {
                   ...config,
-                  layout: applyLayoutUpdate(config.layout, updateLayout, replaceLayoutRows, groups),
+                  layout: applyLayoutUpdate(config.layout, updateLayout, groups),
               }
             : config;
         const {rows, containers} = updateLayout ? validateConfig(layoutConfig, groups) : document;

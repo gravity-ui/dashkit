@@ -27,7 +27,7 @@ Drag and resize callbacks return rows with the same ownership fields as the save
 
 For palette drops, `newLayout` contains every existing layout row, including group rows displaced by the drop. Pass it as `options.updateLayout` when adding the new `itemLayout`. The pending preview retains that snapshot until `commit()` clears it. Calling `commit()` without replacing the controlled configuration cancels the pending addition and restores the prior geometry. Flat callers retain the existing payload and behavior.
 
-In GridStack, `options.updateLayout` merges the supplied fields into each matching row. Set `options.replaceLayoutRows` to `true` to apply full rows and clear omitted fields such as `parent` or `containerId`. A subset leaves the other rows in saved order.
+In GridStack, `options.updateLayout` merges the supplied fields into each matching row. A subset leaves the other rows in saved order.
 
 ```tsx
 onDrop={({newLayout, itemLayout, dragProps, commit}) => {
@@ -35,7 +35,7 @@ onDrop={({newLayout, itemLayout, dragProps, commit}) => {
     config,
     groups,
     item: {type: dragProps.type, data: {}, layout: itemLayout},
-    options: {updateLayout: newLayout, replaceLayoutRows: true},
+    options: {updateLayout: newLayout},
   }));
   commit();
 }}
