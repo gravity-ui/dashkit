@@ -141,6 +141,7 @@ class GridStackCanvas extends React.PureComponent {
     private timer?: ReturnType<typeof setTimeout>;
     private lastReload = 0;
     private mounted = false;
+    private rootsSyncQueued = false;
     private resolvedRevision?: {layout: ConfigLayout[]; value: ReturnType<typeof resolveLayout>};
 
     componentDidMount() {
@@ -173,6 +174,7 @@ class GridStackCanvas extends React.PureComponent {
         window.addEventListener('touchend', this.preparePointerStop, true);
         window.addEventListener('touchend', this.finishPointer);
         window.addEventListener('mousemove', this.refreshGestureScale, true);
+        window.addEventListener('mousemove', this.notifyDrag);
         window.addEventListener('touchmove', this.refreshGestureScale, {
             capture: true,
             passive: true,
@@ -255,6 +257,7 @@ class GridStackCanvas extends React.PureComponent {
         window.removeEventListener('touchend', this.preparePointerStop, true);
         window.removeEventListener('touchend', this.finishPointer);
         window.removeEventListener('mousemove', this.refreshGestureScale, true);
+        window.removeEventListener('mousemove', this.notifyDrag);
         window.removeEventListener('touchmove', this.refreshGestureScale, true);
         this.observer?.disconnect();
         for (const host of this.hosts.values()) {
@@ -365,6 +368,7 @@ class GridStackCanvas extends React.PureComponent {
                                 } else {
                                     this.roots.delete(key);
                                 }
+                                this.scheduleRootsSync();
                             }}
                         >
                             <div
@@ -459,6 +463,50 @@ class GridStackCanvas extends React.PureComponent {
         const grid = el?.gridstackNode?.grid;
         if (el && grid instanceof DashKitNativeGrid) {
             grid.refreshMotionScale(el, event, Boolean(this.active?.resize));
+        }
+    };
+    // A group renderer can mount its grid independently of the canvas.
+    private scheduleRootsSync() {
+        if (!this.mounted || this.rootsSyncQueued) {
+            return;
+        }
+        this.rootsSyncQueued = true;
+        Promise.resolve().then(() => {
+            this.rootsSyncQueued = false;
+            if (!this.mounted) {
+                return;
+            }
+            const active = this.active;
+            const mountedRoots = new Set<string>();
+            const source = active && this.grids.get(active.sourceKey);
+            this.roots.forEach((wrapper, key) => {
+                const current = this.grids.get(key);
+                const containsGesture =
+                    current &&
+                    active &&
+                    (current.root.contains(active.element) ||
+                        (source && current.root.contains(source.root)));
+                if (current?.wrapper !== wrapper && !containsGesture) {
+                    mountedRoots.add(key);
+                }
+            });
+            if (active) {
+                if (mountedRoots.size) {
+                    this.sync(mountedRoots);
+                }
+            } else if (
+                mountedRoots.size ||
+                [...this.grids].some(([key, record]) => !record.containerId && !this.roots.has(key))
+            ) {
+                this.sync();
+            }
+        });
+    }
+    // The native grid can suppress drag notifications outside its drop surface.
+    private notifyDrag = (event: MouseEvent) => {
+        const active = this.active;
+        if (active && !active.resize && !active.cancelled) {
+            this.callback(this.context.onDrag, event, active.element);
         }
     };
     private onVisibilityChange = () => this.reloadItems();
@@ -597,7 +645,7 @@ class GridStackCanvas extends React.PureComponent {
         grid.on('dragstart resizestart', (event: Event, el: GridItemHTMLElement) =>
             this.start(event, el),
         );
-        grid.on('drag resize', (event: Event, el: GridItemHTMLElement) => this.move(event, el));
+        grid.on('resize', (event: Event, el: GridItemHTMLElement) => this.move(event, el));
         grid.on('dragstop resizestop', (event: Event, el: GridItemHTMLElement) =>
             this.finish(event, el),
         );
@@ -791,7 +839,7 @@ class GridStackCanvas extends React.PureComponent {
         }
         return true;
     }
-    private sync = () => {
+    private sync = (mountedRoots?: Set<string>) => {
         if (this.syncing || !this.mounted) {
             return;
         }
@@ -832,8 +880,10 @@ class GridStackCanvas extends React.PureComponent {
         const {configItems, layout, temporaryLayout} = this.context;
         const {containers, widgets: activeLayout} = this.resolvedLayout;
         const before = this.renderKey();
+        const inScope = (key: string) => !mountedRoots || mountedRoots.has(key);
         try {
             const replaced = [...this.grids].flatMap(([key, record]) =>
+                inScope(key) &&
                 !record.containerId &&
                 (this.roots.get(key) !== record.wrapper ||
                     record.wrapper.firstElementChild !== record.root)
@@ -852,6 +902,9 @@ class GridStackCanvas extends React.PureComponent {
                     }
                 });
             this.roots.forEach((wrapper, key) => {
+                if (!inScope(key)) {
+                    return;
+                }
                 if (!this.grids.has(key)) {
                     const root = wrapper.firstElementChild;
                     if (!isHtmlElement(root)) {
@@ -861,9 +914,10 @@ class GridStackCanvas extends React.PureComponent {
                 }
                 this.updateGrid(requireValue(this.grids.get(key), 'grid record'), key);
             });
-            this.grids.forEach((record) => {
-                const {engine} = record;
-                engine.restoring = true;
+            this.grids.forEach(({engine}, key) => {
+                if (inScope(key)) {
+                    engine.restoring = true;
+                }
             });
             const restoredRoots = temporaryLayout
                 ? undefined
@@ -879,12 +933,16 @@ class GridStackCanvas extends React.PureComponent {
                     if (container.containerId && !placedContainers.has(container.containerId)) {
                         continue;
                     }
+                    if (!inScope(getGridKey(container))) {
+                        continue;
+                    }
                     const host = this.attach(container.id, container, restoredRoots, true);
                     if (!host) {
                         continue;
                     }
                     host.content.classList.add('dashkit-gridstack__container');
                     const key = `container:${container.id}`;
+                    mountedRoots?.add(key);
                     if (!this.grids.has(key)) {
                         const wrapper = document.createElement('div');
                         wrapper.className = 'dashkit-gridstack__zone';
@@ -916,17 +974,20 @@ class GridStackCanvas extends React.PureComponent {
             }
             configItems.forEach((item) => {
                 const entry = activeLayout.find(({i}) => i === item.id);
-                if (entry) {
+                if (entry && inScope(getGridKey(entry))) {
                     this.attach(item.id, entry, restoredRoots);
                 }
             });
             const temporary = temporaryLayout?.data.find(({i}) => i === TEMPORARY_ITEM_ID);
-            if (temporary) {
+            if (temporary && inScope(getGridKey(temporary))) {
                 this.attach(TEMPORARY_ITEM_ID, temporary);
             }
             // Reordering saved items changes overlap stacking without replacing portal targets.
             // Structural hosts retain their native order after a transfer.
             this.grids.forEach((record, key) => {
+                if (!inScope(key)) {
+                    return;
+                }
                 let next: HTMLElement | null = null;
                 [...configItems].reverse().forEach(({id}) => {
                     const host = this.hosts.get(id);
@@ -946,7 +1007,7 @@ class GridStackCanvas extends React.PureComponent {
                 retained.add(TEMPORARY_ITEM_ID);
             }
             this.hosts.forEach((host, id) => {
-                if (!retained.has(id)) {
+                if (inScope(host.key) && !retained.has(id)) {
                     host.dragObserver?.disconnect();
                     this.grids.get(host.key)?.grid.removeWidget(host.el, false, false);
                     host.el.remove();
@@ -962,6 +1023,9 @@ class GridStackCanvas extends React.PureComponent {
             // Previous IDs keep the reset's final reflow before adjustment ends.
             const adjusted = new Set([...autoheightWidgets, ...this.autoheightWidgets]);
             this.grids.forEach((record, key) => {
+                if (!inScope(key)) {
+                    return;
+                }
                 const {engine, containerId} = record;
                 engine.restoring = false;
                 // Saved groups stay in place during restore. Gestures can displace them.
@@ -992,10 +1056,15 @@ class GridStackCanvas extends React.PureComponent {
                     });
                 }
             });
-            this.autoheightWidgets = autoheightWidgets;
+            if (!mountedRoots) {
+                this.autoheightWidgets = autoheightWidgets;
+            }
             [...this.grids]
                 .sort(([, a], [, b]) => gridDepth(b) - gridDepth(a))
                 .forEach(([key, record]) => {
+                    if (!inScope(key)) {
+                        return;
+                    }
                     if (
                         record.containerId &&
                         !containers.some(({id}) => id === record.containerId)
@@ -1005,14 +1074,21 @@ class GridStackCanvas extends React.PureComponent {
                     }
                     this.updateGrid(record, key);
                 });
-            this.hosts.forEach((_host, id) => this.syncDragHandle(id));
+            this.hosts.forEach((host, id) => {
+                if (inScope(host.key)) {
+                    this.syncDragHandle(id);
+                }
+            });
         } finally {
-            this.grids.forEach((record) => {
-                const {engine} = record;
-                engine.restoring = false;
+            this.grids.forEach(({engine}, key) => {
+                if (inScope(key)) {
+                    engine.restoring = false;
+                }
             });
             this.syncing = false;
-            this.appliedContext = this.context;
+            if (!mountedRoots) {
+                this.appliedContext = this.context;
+            }
         }
         if (before !== this.renderKey()) {
             this.forceUpdate();
@@ -1441,7 +1517,7 @@ class GridStackCanvas extends React.PureComponent {
             return;
         }
         // GridStack paints live geometry. Refresh React renderers once the gesture finishes.
-        this.callback(this.active?.resize ? this.context.onResize : this.context.onDrag, event, el);
+        this.callback(this.context.onResize, event, el);
     }
     private callback(
         callback: ItemManipulationCallback | undefined,
@@ -1467,7 +1543,9 @@ class GridStackCanvas extends React.PureComponent {
             maxH: node.maxH,
         };
         const placeholder =
-            event.type === 'drag' || event.type === 'resize' ? {...item, placeholder: true} : null;
+            event.type === 'mousemove' || event.type === 'resize'
+                ? {...item, placeholder: true}
+                : null;
         type CallbackPayload = Parameters<ItemManipulationCallback>[0];
         const data: Omit<CallbackPayload, 'placeholder' | 'e'> & {
             placeholder: CallbackPayload['placeholder'] | null;
@@ -1479,12 +1557,32 @@ class GridStackCanvas extends React.PureComponent {
             newItem: item,
             // Legacy runtime sends null at start/stop although its public callback type omits null.
             placeholder,
-            e: event,
+            e: this.pointerEvent(event, el),
             element: el,
         };
         // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Preserve null placeholders and GridStack's synthetic gesture events in the legacy callback.
         const notify = callback as (payload: typeof data) => void;
         notify(data);
+    }
+    private pointerEvent(event: Event, element: HTMLElement) {
+        if (!['mousemove', 'mouseup', 'dragstop'].includes(event.type) || this.active?.resize) {
+            return event;
+        }
+        // GridStack's synthetic events carry mouse coordinates even when the source was touch.
+        const {clientX, clientY} = event as MouseEvent;
+        const target = element.ownerDocument.elementFromPoint?.(clientX, clientY);
+        if (!target || event.target === target) {
+            return event;
+        }
+        return new Proxy(event, {
+            get(source, key) {
+                if (key === 'target') {
+                    return target;
+                }
+                const value = Reflect.get(source, key, source);
+                return typeof value === 'function' ? value.bind(source) : value;
+            },
+        });
     }
     private finish(event: Event, el: GridItemHTMLElement) {
         if (!this.active || this.finishQueued) {
@@ -1506,6 +1604,7 @@ class GridStackCanvas extends React.PureComponent {
                     grid.clearTransformProbes();
                 }
                 this.active = undefined;
+                this.scheduleRootsSync();
                 this.forceUpdate();
             }
         });
