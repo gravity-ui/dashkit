@@ -129,7 +129,6 @@ export function validateLayout(layout: ConfigLayout[], groups?: DashKitGroup[]) 
 export function applyLayoutUpdate(
     layout: ConfigLayout[],
     update: ConfigLayout[],
-    replaceRows: boolean,
     groups?: DashKitGroup[],
 ) {
     validateLayoutRows(update, groups);
@@ -140,7 +139,7 @@ export function applyLayoutUpdate(
         if (!updated) {
             return row;
         }
-        return replaceRows ? updated : {...row, ...updated};
+        return {...row, ...updated};
     });
 }
 
