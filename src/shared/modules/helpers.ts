@@ -290,9 +290,10 @@ interface ChangeQueueGroupArg {
     itemsStateAndParams: ItemsStateAndParams;
 }
 
-function getActualItemsIds(items: ConfigItem[]) {
-    return items.reduce((ids: string[], item) => {
-        if (isItemWithGroup(item)) {
+function getActualItemsIds(config: Config) {
+    const containerIds = new Set(config.layout.filter(({subGrid}) => subGrid).map(({i}) => i));
+    return getAllConfigItems(config).reduce((ids: string[], item) => {
+        if (!containerIds.has(item.id) && isItemWithGroup(item)) {
             item.data.group.forEach((groupItem) => {
                 ids.push(groupItem.id);
             });
@@ -318,8 +319,7 @@ export function addToQueue({
         return {queue: [queueItem], version: CURRENT_VERSION};
     }
 
-    const configItems = getAllConfigItems(config);
-    const actualIds = getActualItemsIds(configItems);
+    const actualIds = getActualItemsIds(config);
     const metaQueue = meta.queue || [];
     const notCurrent = (item: QueueItem) => {
         if (item.groupItemId) {
@@ -349,8 +349,7 @@ export function addGroupToQueue({
     if (!meta) {
         return {queue: queueItems, version: CURRENT_VERSION};
     }
-    const configItems = getAllConfigItems(config);
-    const actualIds = getActualItemsIds(configItems);
+    const actualIds = getActualItemsIds(config);
     const metaQueue = meta.queue || [];
     const notCurrent = (item: QueueItem) => {
         if (item.groupItemId) {

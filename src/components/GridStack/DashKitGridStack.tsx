@@ -2,7 +2,7 @@ import React from 'react';
 
 import {DEFAULT_NAMESPACE} from '../../constants/common';
 import {withContext} from '../../hocs/withContext';
-import {extractIdsFromConfig, getAllConfigItems} from '../../shared';
+import {getAllConfigItems} from '../../shared';
 import type {Config, ConfigLayout, ItemsStateAndParams} from '../../shared';
 import type {AddNewItemOptions, DashKitGroup, SetConfigItem} from '../../typings';
 import {UpdateManager} from '../../utils/update-manager';
@@ -20,7 +20,7 @@ import {
     validateLayout,
 } from './document';
 import {DashKitEngine} from './engine';
-import {getEngineMode, getGridProperties, validateNestedLayout} from './grid-properties';
+import {getGridProperties, getLayoutPolicy, validateNestedLayout} from './grid-properties';
 import {requireValue} from './invariants';
 import {gridStackLayoutAdapter} from './layout-adapter';
 
@@ -50,9 +50,9 @@ export class DashKitGridStack extends DashKitBase {
             const engine = new DashKitEngine({
                 column: props.cols,
                 maxRow: Number.isFinite(props.maxRows) ? props.maxRows : undefined,
-                float: true,
+                mode: 'float',
             });
-            engine.mode = getEngineMode(props);
+            engine.layoutPolicy = getLayoutPolicy(props);
             const entries = widgets.filter((entry) => getGridKey(entry) === key);
             engine.batchUpdate();
             // Container hosts are immovable collision footprints during widget reflow.
@@ -109,10 +109,7 @@ export class DashKitGridStack extends DashKitBase {
                 item,
                 namespace,
                 config,
-                options: {
-                    ...options,
-                    excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
-                },
+                options,
             });
             validateNestedLayout(
                 validateConfig(result, groups),
@@ -141,27 +138,27 @@ export class DashKitGridStack extends DashKitBase {
             groups,
             containers,
         );
-        const needsReflow =
-            Boolean(updateLayout) ||
-            Number.isFinite(layout.y) ||
-            props.compactType === 'horizontal-nowrap';
+        const zoneRows = rows.filter((entry) => getGridKey(entry) === getGridKey(layout));
+        const bottom = zoneRows.reduce((row, entry) => Math.max(row, entry.y + entry.h), 0);
+        let needsReflow = Boolean(updateLayout) || Number.isFinite(layout.y);
         layout.w = Number.isFinite(layout.w) ? layout.w : props.cols;
-        layout.y = Number.isFinite(layout.y)
-            ? layout.y
-            : rows
-                  .filter((entry) => getGridKey(entry) === getGridKey(layout))
-                  .reduce((bottom, entry) => Math.max(bottom, entry.y + entry.h), 0);
+        layout.y = Number.isFinite(layout.y) ? layout.y : bottom;
         if (props.compactType === 'horizontal-nowrap') {
-            const available =
-                props.cols -
-                rows
-                    .filter((entry) => getGridKey(entry) === getGridKey(layout))
-                    .reduce((sum, entry) => sum + entry.w, 0);
-            if (available < (layout.minW || 1)) {
-                throw new Error('DashKitGridStack: no space in horizontal-nowrap grid');
+            const minW = layout.minW || 1;
+            const available = props.cols - zoneRows.reduce((sum, entry) => sum + entry.w, 0);
+            if (available >= minW) {
+                layout.w = Math.min(layout.w, available);
+                layout.y = 0;
+                needsReflow = true;
+            } else {
+                // Match legacy insertion without changing the single-row gesture rules.
+                const width = Math.min(layout.w, props.cols);
+                if (width < minW || bottom + layout.h > (props.maxRows ?? Infinity)) {
+                    return config;
+                }
+                Object.assign(layout, {x: 0, y: bottom, w: width});
+                needsReflow = false;
             }
-            layout.w = Math.min(layout.w, available);
-            layout.y = 0;
         }
         const {id: _id, layout: _layout, ...newItem} = {...item, layout: inputLayout};
         const next = UpdateManager.addItem({
@@ -172,7 +169,6 @@ export class DashKitGridStack extends DashKitBase {
             options: {
                 ...addOptions,
                 reflowLayoutOptions: undefined,
-                excludeIds: [...(options.excludeIds || []), ...extractIdsFromConfig(config)],
             },
         });
         const result = needsReflow

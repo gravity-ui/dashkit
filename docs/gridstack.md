@@ -1,6 +1,6 @@
 # GridStack layout
 
-`DashKitGridStack` uses GridStack 12.6.0 for layout and native dragging and resizing. It shares DashKit's plugin registry, parameter processing, controls, events and readiness callbacks. The existing `DashKit` entry continues to use the legacy layout.
+`DashKitGridStack` uses GridStack 14.1.1 for layout and native dragging and resizing. It shares DashKit's plugin registry, parameter processing, controls, events and readiness callbacks. The existing `DashKit` entry continues to use the legacy layout.
 
 ```tsx
 import {DashKitGridStack} from '@gravity-ui/dashkit/gridstack';
@@ -15,7 +15,7 @@ The separate entry includes its required styles. Keep importing shared component
 
 ## Existing API
 
-The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` accepts the complete `layout` and returns all rows in saved order. It reflows widgets and treats container rows as fixed collision footprints. New-item priority is independent of canonical saved order. `setItem` rejects insertion into a full horizontal-nowrap row. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
+The component accepts the existing DashKit props, including groups, parameters, item state, plugin context, overlays, focus callbacks, copy callbacks and drag/resize callbacks. Its ref supports `on('change', handler)` (returns an unsubscribe function), `getItemsMeta()` (an array of promises) and `reloadItems({targetIds, force})`. Existing registration, settings and item helpers remain available as statics. `reflowLayout` accepts the complete `layout` and returns all rows in saved order. It reflows widgets and treats container rows as fixed collision footprints. New-item priority is independent of canonical saved order. `setItem` appends below a full horizontal-nowrap row when the grid has room. If the grid bounds leave no room, it returns the original config. Direct `reflowLayout` retains the legacy transformation behavior for existing flat inputs, including packing/wrapping an explicitly over-budget layout; interactive admission still enforces the nowrap row budget.
 
 `config` remains controlled. Replace it to apply undo, redo or an external document; this does not emit a change event. Geometry is reconciled by widget ID, preserving a widget's React instance and ref when it changes zone or container. Reordering `config.items` changes desktop stacking within a grid; mobile `orderId` retains its existing meaning.
 
@@ -106,6 +106,8 @@ The RGL renderer uses flat root zones. On rollback, DashKit omits the container 
 Controlled changes can move widgets between zones and containers while preserving their plugin instance and portal target. Native dragging supports cross-zone and nested transfers, including whole container subtrees. Destinations validate available space and converted size constraints before admission. With a bounded destination, a release outside the reachable surface commits the last accepted bounded preview. With an unbounded destination, leaving past its far edge returns the preview to the source; releasing then saves that source placement. Escape cancels the transaction. Palette dragging previews collision changes without saving them; rejected or canceled drops restore neighbors and leave the next edit usable. Resizing a container respects the extents of its children. Mobile mode traverses the hierarchy and renders each widget once using the existing mobile presentation.
 
 For snapshots, import `getGridStackLayoutRects` and its rectangle/root-grid types from `@gravity-ui/dashkit/helpers`. `getGridStackLayoutRects(config, rootGrids)` returns widget rectangles in unscaled CSS pixels, accumulating container origins and padding. Supply each root zone's width and effective `gridProperties`; use `__default` for the default zone. It does not mount a grid, mutate a configuration or wait for plugin content.
+
+The canvas and snapshot projection fit saved root widgets to the right edge before resolving collisions using the zone's compaction and overlap settings. With compaction disabled and overlap disallowed, widgets are resolved in saved layout order and retain their gaps unless they collide.
 
 ## Packaging and local checks
 

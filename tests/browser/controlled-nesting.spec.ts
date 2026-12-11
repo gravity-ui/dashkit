@@ -163,3 +163,49 @@ test('public nested example renders saved containers without browser errors', as
     ).toHaveCount(1);
     evidence.push({check: 'public nested example renders two widgets in one saved container'});
 });
+
+// Critical: yes. A visually fitting transfer must not save a widget outside its container bounds.
+test('autoheight transfer validates the saved height and preserves the next drag', async ({
+    page,
+    evidence,
+}) => {
+    await page.goto('/iframe.html?id=tests-controlled-nesting--autoheight-transfer&viewMode=story');
+    const widget = page.locator('[data-nested-widget="a"]');
+    const savedLayout = page.locator('[data-qa="autoheight-saved-layout"]');
+    const dragStops = page.locator('[data-qa="autoheight-drag-stops"]');
+
+    await expect(widget).toBeVisible();
+    assert.equal(checked(await widget.boundingBox()).height, 120);
+    await page.getByRole('button', {name: 'Shrink widget'}).press('Enter');
+    await expect.poll(async () => checked(await widget.boundingBox()).height).toBe(40);
+
+    const moveInto = async (containerId: string) => {
+        const source = checked(await widget.locator('.nested-drag-handle').boundingBox());
+        const target = checked(
+            await page.locator(`[data-dashkit-id="${containerId}"] .grid-stack`).boundingBox(),
+        );
+        const x = source.x + source.width / 2;
+        const y = source.y + source.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 8, y);
+        await page.mouse.move(target.x + 110, target.y + 28, {steps: 15});
+        await page.mouse.up();
+    };
+
+    await moveInto('short');
+    await expect(dragStops).toHaveText('1');
+    await expect(savedLayout).toHaveText('[]');
+    await expect(page.locator('[data-dashkit-id="short"]').locator(widget)).toHaveCount(0);
+    await expect.poll(async () => checked(await widget.boundingBox()).height).toBe(40);
+
+    await moveInto('tall');
+    await expect(dragStops).toHaveText('2');
+    await expect(page.locator('[data-dashkit-id="tall"]').locator(widget)).toBeVisible();
+    const layout = JSON.parse(checked(await savedLayout.textContent())) as Config['layout'];
+    const row = checked(layout.find(({i}) => i === 'a'));
+    const container = checked(containerRows(layout).find(({i}) => i === 'tall'));
+    expect(row).toMatchObject({containerId: container.i, w: 4, h: 6});
+    expect(row.y + row.h).toBeLessThanOrEqual(container.h);
+    evidence.push({check: 'reject a short container and save into a tall one', layout});
+});

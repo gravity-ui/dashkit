@@ -4,6 +4,38 @@ import {requireValue} from './invariants';
 import {DDManager, GridStack, Utils} from './runtime';
 import type {DDElementHost, GridItemHTMLElement, GridStackNode, GridStackOptions} from './runtime';
 
+function pointerDropShape({clientX: left, clientY: top}: MouseEvent) {
+    return {left, top, right: left + 1, bottom: top + 1, width: 1, height: 1};
+}
+
+function scrollPadding(value: string, height: number) {
+    const amount = Number.parseFloat(value) || 0;
+    return value.endsWith('%') ? (amount / 100) * height : amount;
+}
+
+function visibleScrollEdges(scrollEl: HTMLElement) {
+    const viewport = Utils.getVisibleViewport();
+    const {scrollPaddingTop, scrollPaddingBottom} = getComputedStyle(scrollEl);
+    const rect = scrollEl.getBoundingClientRect();
+    if (scrollPaddingTop === 'auto' && scrollPaddingBottom === 'auto') {
+        return {
+            top: Math.max(viewport.top, rect.top),
+            bottom: Math.min(viewport.bottom, rect.bottom),
+        };
+    }
+
+    const height = scrollEl.clientHeight;
+    const top = scrollEl === document.scrollingElement ? 0 : rect.top + scrollEl.clientTop;
+
+    return {
+        top: Math.max(viewport.top, top + scrollPadding(scrollPaddingTop, height)),
+        bottom: Math.min(
+            viewport.bottom,
+            top + height - scrollPadding(scrollPaddingBottom, height),
+        ),
+    };
+}
+
 type Transform = {xScale: number; yScale: number; xOffset: number; yOffset: number};
 type NativeDraggable = {
     dragTransform: Transform;
@@ -63,74 +95,15 @@ export class DashKitNativeGrid extends NativeBase {
     private resizeEvent?: MouseEvent;
     private resizeLimits?: NativeResizable['option'];
     private motionEvent?: Pick<MouseEvent, 'clientX' | 'clientY'>;
-    private pendingEntry?: AbortController;
     private readonly transformProbes = new Map<HTMLElement, HTMLElement>();
 
     constructor(root: HTMLElement, options: GridStackOptions) {
         super(root, options);
-        const target = (root as DDElementHost).ddElement?.ddDroppable as
-            | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDroppable']> & {
-                  _mouseEnter(event: MouseEvent): void;
-              })
-            | undefined;
-        if (target) {
-            const enter = target._mouseEnter.bind(target);
-            const containsPointer = ({clientX, clientY}: MouseEvent) => {
-                const rect = root.getBoundingClientRect();
-                return (
-                    clientX >= rect.left &&
-                    clientX < rect.right &&
-                    clientY >= rect.top &&
-                    clientY < rect.bottom
-                );
-            };
-            target.disable();
-            target._mouseEnter = (event) => {
-                this.clearPendingEntry();
-                if (containsPointer(event)) {
-                    enter(event);
-                    return;
-                }
-                if (event.type !== 'mouseenter' || !DDManager.dragElement) {
-                    // A synthetic parent enter from a nested leave does not start tracking.
-                    return;
-                }
-
-                // A widget's gutter can receive mouseenter before the pointer reaches the grid.
-                const {ownerDocument} = root;
-                this.pendingEntry = new AbortController();
-                const {signal} = this.pendingEntry;
-                ownerDocument.addEventListener(
-                    'mousemove',
-                    (move) => {
-                        if (!DDManager.dragElement || target.disabled) {
-                            this.clearPendingEntry();
-                        } else if (
-                            containsPointer(move) &&
-                            root.contains(
-                                ownerDocument.elementFromPoint(move.clientX, move.clientY),
-                            )
-                        ) {
-                            this.clearPendingEntry();
-                            enter(move);
-                        }
-                    },
-                    {capture: true, signal},
-                );
-                root.addEventListener('mouseleave', this.clearPendingEntry, {signal});
-                ownerDocument.addEventListener('mouseup', this.clearPendingEntry, {
-                    capture: true,
-                    signal,
-                });
-            };
-            target.enable();
-        }
         document.addEventListener('keydown', this.blockRotation, true);
     }
 
     destroy(removeDOM?: boolean) {
         document.removeEventListener('keydown', this.blockRotation, true);
-        this.clearPendingEntry();
         this.clearTransformProbes();
         return super.destroy(removeDOM);
     }
@@ -163,6 +136,42 @@ export class DashKitNativeGrid extends NativeBase {
         }
     }
 
+    _sortDom() {
+        // In overlap grids, saved item order defines stacking.
+        if (this.properties?.().allowOverlap) {
+            return this;
+        }
+        for (const {subGrid} of this.engine.nodes) {
+            if (subGrid instanceof DashKitNativeGrid) {
+                subGrid._sortDom();
+            }
+        }
+        if (this.engine.nodes.length < 2) {
+            return this;
+        }
+        this.engine.sortNodes();
+        const root: HTMLElement & {moveBefore?(element: Node, before: Node | null): void} = this.el;
+        const elements = new Set<Element | undefined>(this.engine.nodes.map(({el}) => el));
+        let next = root.firstElementChild;
+        for (const {el} of this.engine.nodes) {
+            if (el?.parentElement !== root) {
+                continue;
+            }
+            // A transferred host can remain in the source DOM after its native node is removed.
+            while (next && !elements.has(next)) {
+                next = next.nextElementSibling;
+            }
+            if (el === next) {
+                next = el.nextElementSibling;
+            } else if (root.moveBefore) {
+                root.moveBefore(el, next);
+            } else {
+                root.insertBefore(el, next);
+            }
+        }
+        return this;
+    }
+
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement) {
         // A newly accepted grid calls _leave again after owning DDManager.dropElement.
         const next = DDManager.dropElement;
@@ -171,7 +180,7 @@ export class DashKitNativeGrid extends NativeBase {
         }
         super._leave(el, helper);
         if (this.engine instanceof DashKitEngine) {
-            this.engine.restoreDragPositions();
+            this.engine.restoreGesturePositions();
         }
         this.clearDragRows();
     }
@@ -186,7 +195,12 @@ export class DashKitNativeGrid extends NativeBase {
         if (!props) {
             return super._updateContainerHeight();
         }
-        if (this.engine && !this.engine.batchMode) {
+        // Restore flushes positions and height once after all nodes are in place.
+        if (
+            this.engine &&
+            !this.engine.batchMode &&
+            !(this.engine instanceof DashKitEngine && this.engine.restoring)
+        ) {
             const bottom = this.engine.nodes.reduce(
                 (max, node) =>
                     Math.max(max, requireValue(node.y, 'node.y') + requireValue(node.h, 'node.h')),
@@ -213,12 +227,31 @@ export class DashKitNativeGrid extends NativeBase {
         return this;
     }
 
+    prepareDragDrop(el: GridItemHTMLElement, force?: boolean) {
+        super.prepareDragDrop(el, force);
+        const drag = (el as DDElementHost).ddElement?.ddDraggable as
+            | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDraggable']> & {
+                  _dropShape: typeof pointerDropShape;
+                  _getHandleBox: () => undefined;
+                  _scrollEdges: typeof visibleScrollEdges;
+              })
+            | undefined;
+        if (drag) {
+            // DashKit chooses drop zones by pointer position, regardless of where the widget was grabbed.
+            drag._dropShape = pointerDropShape;
+            drag._getHandleBox = () => undefined;
+            // Sticky controls can obscure part of the scrollport.
+            drag._scrollEdges = visibleScrollEdges;
+        }
+        return this;
+    }
+
     setDragHandles(el: GridItemHTMLElement, selector: string, elements: Element[]) {
         const draggable = (el as DDElementHost).ddElement?.ddDraggable;
         if (!draggable) {
             return;
         }
-        // GridStack 12.6 caches handle targets; preserve native callbacks and React resize portals.
+        // GridStack caches handle targets; preserve native callbacks and React resize portals.
         const native = draggable as typeof draggable & {dragEls: Element[]};
         if (
             native.option.handle === selector &&
@@ -365,7 +398,7 @@ export class DashKitNativeGrid extends NativeBase {
                 x === node.x &&
                 y === node.y &&
                 engine instanceof DashKitEngine &&
-                engine.previewDrag(node, {
+                engine.previewGesture(node, {
                     x,
                     y,
                     cellWidth: width,
@@ -439,11 +472,6 @@ export class DashKitNativeGrid extends NativeBase {
             );
         }
     }
-
-    private clearPendingEntry = () => {
-        this.pendingEntry?.abort();
-        this.pendingEntry = undefined;
-    };
 
     private measureTransform(parent: HTMLElement): Transform {
         let probe = this.transformProbes.get(parent);

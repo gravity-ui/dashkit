@@ -3,7 +3,7 @@ import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 import {getGridKey} from './document';
 import type {ResolvedContainer, resolveLayout} from './document';
-import type {EngineMode} from './engine';
+import type {LayoutPolicy} from './engine';
 import {getContainerMaxRows} from './geometry';
 import {requireValue} from './invariants';
 
@@ -67,13 +67,17 @@ export function getGridProperties(
     };
 }
 
-export function getEngineMode(properties: ReactGridLayoutProps): EngineMode {
+export function getLayoutPolicy(properties: ReactGridLayoutProps): LayoutPolicy {
     const compactType = properties.compactType === undefined ? 'vertical' : properties.compactType;
     return {
         compactType: properties.verticalCompact === false ? null : compactType,
         allowOverlap: properties.allowOverlap,
         preventCollision: properties.preventCollision,
     };
+}
+
+export function getGridStackMode({compactType, allowOverlap}: LayoutPolicy): 'top' | 'float' {
+    return compactType === 'vertical' && !allowOverlap ? 'top' : 'float';
 }
 
 export function validateNestedLayout(

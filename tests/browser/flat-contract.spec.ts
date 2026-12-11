@@ -237,6 +237,9 @@ for (const engine of ['legacy', 'gridstack']) {
         await page.mouse.move(resizedBox.x + 30, resizedBox.y + 60);
         await page.mouse.down();
         await page.mouse.move(resizedBox.x + 65, resizedBox.y + 80, {steps: 1});
+        await expect
+            .poll(async () => checked(await resizedWidget.boundingBox()).x)
+            .toBe(resizedBox.x + 35);
         await page.mouse.up();
         await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 3');
         const afterResizeDrag = await saved();
@@ -400,16 +403,20 @@ for (const engine of ['legacy', 'gridstack']) {
         const southeast = checked(
             await page.locator('[data-qa="custom-resize"]').last().boundingBox(),
         );
-        await page.mouse.move(
-            southeast.x + southeast.width / 2,
-            southeast.y + southeast.height / 2,
-        );
+        const southeastX = southeast.x + southeast.width / 2;
+        const southeastY = southeast.y + southeast.height / 2;
+        const southeastWidget = page.locator('[data-widget-id]').last();
+        const southeastWidth = checked(await southeastWidget.boundingBox()).width;
+        await page.mouse.move(southeastX, southeastY);
         await page.mouse.down();
-        await page.mouse.move(
-            southeast.x + southeast.width / 2 + 20,
-            southeast.y + southeast.height / 2 + 20,
-            {steps: 1},
-        );
+        await page.mouse.move(southeastX + 5, southeastY + 5);
+        await expect
+            .poll(async () => checked(await southeastWidget.boundingBox()).width)
+            .toBe(southeastWidth + 5);
+        await page.mouse.move(southeastX + 20, southeastY + 20, {steps: 1});
+        await expect
+            .poll(async () => checked(await southeastWidget.boundingBox()).width)
+            .toBe(southeastWidth + 20);
         await page.mouse.up();
         await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 1');
         const initial = JSON.parse(checked(before)) as Config;
@@ -688,5 +695,62 @@ for (const engine of ['legacy', 'gridstack'] as const) {
                 {...initial.layout[0], y: initial.layout[1].y},
                 {...initial.layout[1], y: initial.layout[0].y},
             ]);
+    });
+
+    test(`[${engine}] returning a held resize restores displaced widgets without saving`, async ({
+        page,
+    }) => {
+        await page.goto(storyUrl('resize-collision', {engine}));
+        const widget = page.locator('[data-widget-id="a"]');
+        const item = widget.locator('xpath=ancestor::*[@data-qa="dashkit-grid-item"][1]');
+        const handle =
+            engine === 'gridstack'
+                ? page.locator('[data-dashkit-id="a"] > .ui-resizable-se')
+                : item.locator('.react-resizable-handle-se');
+        const positions = () =>
+            page.locator('[data-widget-id]:not([data-widget-id="a"])').evaluateAll((elements) =>
+                Object.fromEntries(
+                    elements.map((element) => {
+                        const {x, y, width, height} = element.getBoundingClientRect();
+                        return [element.getAttribute('data-widget-id'), {x, y, width, height}];
+                    }),
+                ),
+            );
+        await widget.waitFor();
+        const initial = await positions();
+        const width = async () => checked(await widget.boundingBox()).width;
+        const initialWidth = await width();
+        const saved = page.locator('[data-qa="saved-config"]');
+        const initialConfig = checked(await saved.textContent());
+        const point = checked(await handle.boundingBox());
+        const x = point.x + point.width / 2;
+        const y = point.y + point.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        try {
+            await page.mouse.move(x + 5, y);
+            await expect.poll(width).toBeGreaterThan(initialWidth);
+            await page.mouse.move(x + 106, y);
+            await expect
+                .poll(async () => (await positions()).text.y)
+                .toBeGreaterThan(initial.text.y);
+            await expect
+                .poll(async () => {
+                    const {b, c, text} = await positions();
+                    return Math.min(b.y, c.y) - (text.y + text.height);
+                })
+                .toBeGreaterThanOrEqual(0);
+            await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
+            await page.mouse.move(x + 40, y);
+            await expect.poll(width).toBeLessThan(initialWidth + 90);
+            await page.mouse.move(x, y);
+            await expect.poll(width).toBe(initialWidth);
+            await expect.poll(positions).toEqual(initial);
+        } finally {
+            await page.mouse.up();
+        }
+        await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
+        await expect(saved).toHaveText(initialConfig);
+        await expect.poll(width).toBe(initialWidth);
     });
 }

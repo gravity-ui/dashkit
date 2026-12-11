@@ -6,24 +6,27 @@ import {packContainedGrid, packGrid} from './packing';
 import {GridStackEngine, Utils} from './runtime';
 import type {GridStackMoveOpts, GridStackNode, GridStackPosition} from './runtime';
 
-export type EngineMode = {
+export type LayoutPolicy = {
     compactType?: CompactType;
     allowOverlap?: boolean;
     preventCollision?: boolean;
 };
 
-/** A per-grid engine: the stock maxRow simulators instantiate the stock class. */
-type EngineNode = GridStackNode & {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
+type EngineNodeState = GridStackNode & {
     _dirty?: boolean;
     _moving?: boolean;
     _orig?: {x: number; y: number; w: number; h: number};
     _id?: number;
     _willFitPos?: GridStackMoveOpts;
 };
+
+type EngineNode = EngineNodeState & {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+};
+
 type Internals = {
     _packNodes(): GridStackEngine;
     _useEntireRowArea(node: EngineNode, next: EngineNode): boolean;
@@ -45,22 +48,22 @@ type Internals = {
         left: number,
     ): GridStackEngine;
 };
-// GridStack strips its @internal methods from declarations, but supports engine subclasses.
-const EngineBase = GridStackEngine as unknown as new (
+// SAFETY: GridStack ships these prototype methods and strips them from its declarations.
+const EngineBase = GridStackEngine as new (
     options?: ConstructorParameters<typeof GridStackEngine>[0],
 ) => GridStackEngine & Internals;
 
+/** A per-grid engine: the stock maxRow simulators instantiate the stock class. */
 export class DashKitEngine extends EngineBase {
     declare nodes: EngineNode[];
-    mode: EngineMode = {};
+    layoutPolicy: LayoutPolicy = {};
     restoring = false;
     dropSize?: GridStackNode & {id: string; w: number; h: number};
-    private dragStart?: ReadonlyMap<string, ConfigLayout>;
-    private dragEntry?: {node: GridStackNode; position: GridStackPosition};
-    private dragTarget?: {node: GridStackNode; position: GridStackPosition; swapUp: boolean};
+    private gestureStart?: ReadonlyMap<string, ConfigLayout>;
+    private gestureEntry?: {node: GridStackNode; position: GridStackPosition};
+    private gestureTarget?: {node: GridStackNode; position: GridStackPosition; swapUp: boolean};
 
-    nodeBoundFix(nodeInput: GridStackNode, resizing?: boolean) {
-        const node = nodeInput;
+    nodeBoundFix(node: EngineNodeState, resizing?: boolean) {
         if (this.restoring) {
             return this;
         }
@@ -69,7 +72,7 @@ export class DashKitEngine extends EngineBase {
             super.nodeBoundFix(node, resizing);
         } else {
             const {minW, minH, maxW, maxH, x, y, w, h} = node;
-            const {_dirty, _orig} = node as EngineNode;
+            const {_dirty, _orig} = node;
             delete node.minW;
             delete node.minH;
             delete node.maxW;
@@ -88,7 +91,7 @@ export class DashKitEngine extends EngineBase {
                     node.y = Math.max(0, Math.min(y ?? 0, (this.maxRow || Infinity) - node.h));
                 }
                 if (fractionalW || fractionalH) {
-                    (node as EngineNode)._dirty =
+                    node._dirty =
                         _dirty ||
                         (_orig
                             ? !Utils.samePos(node, _orig)
@@ -102,18 +105,20 @@ export class DashKitEngine extends EngineBase {
     }
 
     collide(...args: Parameters<GridStackEngine['collide']>) {
-        return this.restoring || this.mode.allowOverlap ? undefined : super.collide(...args);
+        return this.restoring || this.layoutPolicy.allowOverlap
+            ? undefined
+            : super.collide(...args);
     }
 
     collideAll(...args: Parameters<GridStackEngine['collideAll']>) {
-        return this.restoring || this.mode.allowOverlap ? [] : super.collideAll(...args);
+        return this.restoring || this.layoutPolicy.allowOverlap ? [] : super.collideAll(...args);
     }
 
     _useEntireRowArea(node: EngineNode, next: EngineNode) {
         return (
             super._useEntireRowArea(node, next) ||
             // Moving above a full row should push its neighbors down with it.
-            (this.mode.compactType === 'vertical' &&
+            (this.layoutPolicy.compactType === 'vertical' &&
                 node._moving === true &&
                 next.y < node.y &&
                 this.collideAll(node, next).some(({locked, w}) => !locked && w === this.column))
@@ -124,8 +129,8 @@ export class DashKitEngine extends EngineBase {
         if (
             this.restoring ||
             this.batchMode ||
-            this.mode.allowOverlap ||
-            (this.mode.compactType === null && restoreMaxRows === undefined)
+            this.layoutPolicy.allowOverlap ||
+            (this.layoutPolicy.compactType === null && restoreMaxRows === undefined)
         ) {
             return this;
         }
@@ -139,9 +144,15 @@ export class DashKitEngine extends EngineBase {
             : this.nodes;
         const markDirty = (node: EngineNode) => Object.assign(node, {_dirty: true});
         if (restoreMaxRows === undefined) {
-            packGrid(nodes, this.column, this.mode.compactType, markDirty);
+            packGrid(nodes, this.column, this.layoutPolicy.compactType, markDirty);
         } else {
-            packContainedGrid(nodes, this.column, restoreMaxRows, this.mode.compactType, markDirty);
+            packContainedGrid(
+                nodes,
+                this.column,
+                restoreMaxRows,
+                this.layoutPolicy.compactType,
+                markDirty,
+            );
         }
         return this;
     }
@@ -152,12 +163,12 @@ export class DashKitEngine extends EngineBase {
         collide?: EngineNode,
         options: GridStackMoveOpts = {},
     ) {
-        if (this.restoring || this.batchMode || this.mode.allowOverlap) {
+        if (this.restoring || this.batchMode || this.layoutPolicy.allowOverlap) {
             return false;
         }
         // Let rightward drags pass the neighbour before packing the single row.
         if (
-            this.mode.compactType === 'horizontal-nowrap' &&
+            this.layoutPolicy.compactType === 'horizontal-nowrap' &&
             node._moving &&
             options.rect &&
             next.x > node.x
@@ -166,7 +177,7 @@ export class DashKitEngine extends EngineBase {
         }
         // A downward drag across the same row inserts below the neighbour instead of swapping.
         if (
-            this.mode.compactType === 'vertical' &&
+            this.layoutPolicy.compactType === 'vertical' &&
             node._moving &&
             options.rect &&
             !options.nested &&
@@ -189,8 +200,8 @@ export class DashKitEngine extends EngineBase {
             return true;
         }
         if (
-            this.mode.compactType !== 'horizontal' &&
-            this.mode.compactType !== 'horizontal-nowrap'
+            this.layoutPolicy.compactType !== 'horizontal' &&
+            this.layoutPolicy.compactType !== 'horizontal-nowrap'
         ) {
             return super._fixCollisions(node, next, collide, options);
         }
@@ -210,12 +221,16 @@ export class DashKitEngine extends EngineBase {
     }
 
     moveNodeCheck(node: EngineNode, optionsInput: GridStackMoveOpts) {
-        const preview = this.previewDrag(node, optionsInput);
+        if (this.restoring) {
+            // Controlled geometry is validated as a document. Intermediate restores may still overlap.
+            return this.moveNode(node, optionsInput);
+        }
+        const preview = this.previewGesture(node, optionsInput);
         if (preview !== undefined) {
             return preview;
         }
         const options = optionsInput;
-        if (this.mode.compactType === 'horizontal-nowrap') {
+        if (this.layoutPolicy.compactType === 'horizontal-nowrap') {
             const maxW =
                 this.column -
                 this.nodes.reduce((sum, other) => sum + (other === node ? 0 : other.w), 0);
@@ -228,7 +243,11 @@ export class DashKitEngine extends EngineBase {
         }
         const next = {...node, ...options};
         this.nodeBoundFix(next, Boolean(options.resizing));
-        if (this.mode.preventCollision && !this.mode.allowOverlap && this.collide(node, next)) {
+        if (
+            this.layoutPolicy.preventCollision &&
+            !this.layoutPolicy.allowOverlap &&
+            this.collide(node, next)
+        ) {
             return false;
         }
         if (node.w === next.w && node.h === next.h && node.x === next.x && node.y === next.y) {
@@ -282,16 +301,16 @@ export class DashKitEngine extends EngineBase {
         return moved;
     }
 
-    setDragStart(layout?: ConfigLayout[]) {
-        this.dragStart = layout && new Map(layout.map((item) => [item.i, item]));
-        this.dragEntry = undefined;
-        this.dragTarget = undefined;
+    setGestureStart(layout?: ConfigLayout[]) {
+        this.gestureStart = layout && new Map(layout.map((item) => [item.i, item]));
+        this.gestureEntry = undefined;
+        this.gestureTarget = undefined;
     }
 
-    previewDrag(node: GridStackNode, options: GridStackMoveOpts) {
-        const start = this.dragStart;
+    previewGesture(node: GridStackNode, options: GridStackMoveOpts) {
+        const start = this.gestureStart;
         const {rect, cellWidth, cellHeight, resizing} = options;
-        if (!start || !rect || !cellWidth || !cellHeight || resizing) {
+        if (!start || !rect || !cellWidth || !cellHeight) {
             return undefined;
         }
 
@@ -302,29 +321,38 @@ export class DashKitEngine extends EngineBase {
             h: options.h ?? node.h,
         };
         const origin = start.get(node.id ?? '');
+        if (resizing) {
+            if (!origin || this.layoutPolicy.allowOverlap) {
+                return undefined;
+            }
+            if (Utils.samePos(origin, target)) {
+                return this.restoreGesturePositions();
+            }
+        }
         const gap = Number(node.grid?.opts.marginBottom ?? 0);
         // Match the upward RGL exchange using the visible height, excluding the row gap.
         const swapUp = Boolean(
-            origin &&
+            !resizing &&
+                origin &&
                 !node.subGrid &&
-                !this.mode.allowOverlap &&
-                !this.mode.preventCollision &&
-                this.mode.compactType !== 'horizontal' &&
-                this.mode.compactType !== 'horizontal-nowrap' &&
+                !this.layoutPolicy.allowOverlap &&
+                !this.layoutPolicy.preventCollision &&
+                this.layoutPolicy.compactType !== 'horizontal' &&
+                this.layoutPolicy.compactType !== 'horizontal-nowrap' &&
                 target.x === origin.x &&
                 rect.y !== undefined &&
                 rect.y >= (origin.y - origin.h) * cellHeight &&
                 rect.y <= origin.y * cellHeight - gap - (origin.h * cellHeight - gap) / 4,
         );
         if (
-            this.dragTarget?.node === node &&
-            this.dragTarget.swapUp === swapUp &&
-            Utils.samePos(this.dragTarget.position, target)
+            this.gestureTarget?.node === node &&
+            this.gestureTarget.swapUp === swapUp &&
+            Utils.samePos(this.gestureTarget.position, target)
         ) {
             return false;
         }
-        if (this.dragEntry?.node !== node) {
-            this.dragEntry = {node, position: Utils.copyPos({}, node)};
+        if (this.gestureEntry?.node !== node) {
+            this.gestureEntry = {node, position: Utils.copyPos({}, node)};
         }
 
         const liveById = new Map(this.nodes.map((item) => [item.id, item]));
@@ -334,18 +362,18 @@ export class DashKitEngine extends EngineBase {
         const preview = new DashKitEngine({
             column: this.column,
             maxRow: this.maxRow,
-            float: this.float,
+            mode: this.mode,
             nodes: ordered.map((item) => {
                 const initial =
                     (item.id && start.get(item.id)) ||
-                    (item === node ? this.dragEntry?.position : undefined) ||
+                    (item === node ? this.gestureEntry?.position : undefined) ||
                     item;
                 const copy = {...item, el: undefined, grid: undefined, _skipDown: undefined};
                 Utils.copyPos(copy, initial);
                 return copy;
             }),
         });
-        preview.mode = this.mode;
+        preview.layoutPolicy = this.layoutPolicy;
         preview.saveInitial();
         preview.cacheRects(cellWidth, cellHeight, 0, 0, 0, 0);
         const candidate = preview.nodes.find(({id}) => id === node.id);
@@ -365,30 +393,29 @@ export class DashKitEngine extends EngineBase {
             (!(upper && preview.swap(candidate, upper)) &&
                 !preview.moveNodeCheck(candidate, {...options}))
         ) {
-            if (!this.mode.preventCollision && node.id && start.has(node.id)) {
+            if (!resizing && !this.layoutPolicy.preventCollision && node.id && start.has(node.id)) {
                 // Keep the last accepted position only if restoring the neighbours leaves it valid.
                 const fits = this.nodes.every(
                     (other) =>
                         other === node ||
                         !Utils.isIntercepted(node, (other.id && start.get(other.id)) || other),
                 );
-                this.dragTarget = undefined;
-                this.applyDragPositions(start, fits ? node : undefined);
+                this.gestureTarget = undefined;
+                this.applyGesturePositions(start, fits ? node : undefined);
             }
             return false;
         }
 
-        this.dragTarget = {node, position: target, swapUp};
-        return this.applyDragPositions(new Map(preview.nodes.map((item) => [item.id, item])));
+        this.gestureTarget = {node, position: target, swapUp};
+        return this.applyGesturePositions(new Map(preview.nodes.map((item) => [item.id, item])));
     }
 
-    restoreDragPositions() {
-        this.dragTarget = undefined;
-        return Boolean(this.dragStart && this.applyDragPositions(this.dragStart));
+    restoreGesturePositions() {
+        this.gestureTarget = undefined;
+        return Boolean(this.gestureStart && this.applyGesturePositions(this.gestureStart));
     }
 
-    willItFit(nodeInput: GridStackNode & {w: number; h: number}) {
-        const node = nodeInput;
+    willItFit(node: EngineNodeState & {w: number; h: number}) {
         const input =
             this.dropSize && (!node.id || node.id === this.dropSize.id)
                 ? {...node, ...this.dropSize}
@@ -396,7 +423,7 @@ export class DashKitEngine extends EngineBase {
         if (
             input.w > this.column ||
             (this.maxRow && input.h > this.maxRow) ||
-            (this.mode.compactType === 'horizontal-nowrap' &&
+            (this.layoutPolicy.compactType === 'horizontal-nowrap' &&
                 input.w +
                     this.nodes.reduce(
                         (sum, entry) => sum + (input.id && entry.id === input.id ? 0 : entry.w),
@@ -406,8 +433,8 @@ export class DashKitEngine extends EngineBase {
         ) {
             return false;
         }
-        const clone = new DashKitEngine({column: this.column, float: true});
-        clone.mode = this.mode;
+        const clone = new DashKitEngine({column: this.column, mode: this.mode});
+        clone.layoutPolicy = this.layoutPolicy;
         clone.nodes = this.nodes
             .filter((entry) => !input.id || entry.id !== input.id)
             .map((entry) => ({...entry, el: undefined, grid: undefined}));
@@ -415,18 +442,18 @@ export class DashKitEngine extends EngineBase {
         if (this.maxRow && candidate.y !== undefined) {
             candidate.y = Math.max(0, Math.min(candidate.y, this.maxRow - candidate.h));
         }
-        if (this.mode.allowOverlap && candidate.x === undefined) {
+        if (this.layoutPolicy.allowOverlap && candidate.x === undefined) {
             candidate.x = candidate.y = 0;
         }
         clone.addNode(candidate);
         const fits = !this.maxRow || clone.getRow() <= this.maxRow;
         if (fits) {
-            (node as EngineNode)._willFitPos = Utils.copyPos({}, candidate);
+            node._willFitPos = Utils.copyPos({}, candidate);
         }
         return fits;
     }
 
-    private applyDragPositions(
+    private applyGesturePositions(
         positions: ReadonlyMap<string | undefined, GridStackPosition>,
         retained?: GridStackNode,
     ) {

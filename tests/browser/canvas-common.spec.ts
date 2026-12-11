@@ -469,6 +469,38 @@ for (const legacy of [false, true]) {
             });
         });
 
+        test('horizontal nowrap resize stays in one row next to a nested zone', async ({
+            page,
+            evidence,
+        }) => {
+            const {state, drag, layout, widget} = canvas(page, legacy);
+            await page.goto(storyUrl('tests-gridstack--horizontal-nowrap-with-nested-zone'));
+            await page.locator('[data-widget-id="c"]').waitFor();
+            const before = await state();
+            assert.equal(before.engine, legacy ? 'legacy' : 'gridstack');
+            const resize = checked(
+                await page
+                    .locator(
+                        ':is([data-dashkit-id="a"], [data-qa="dashkit-grid-item"]:has([data-widget-id="a"])) :is(.ui-resizable-se, .react-resizable-handle-se)',
+                    )
+                    .boundingBox(),
+            );
+            await drag(resize.x + resize.width / 2, resize.y + resize.height / 2, 220, 0);
+            const after = await state();
+            const resized = checked(layout(after, 'a'));
+            const neighbor = checked(layout(after, 'b'));
+            evidence.push({before, after});
+
+            assert.equal(neighbor.y, 0, 'The neighboring widget must stay in the same row');
+            assert.equal(resized.w, 230);
+            assert.equal(neighbor.x, 230);
+            assert.equal(neighbor.w, 90);
+            assert.equal(neighbor.parent, 'left');
+            near(checked(widget(after, 'a')).rect.width, 230);
+            near(checked(widget(after, 'a')).rect.y, checked(widget(after, 'b')).rect.y);
+            assert.deepEqual(checked(widget(after, 'c')).rect, checked(widget(before, 'c')).rect);
+        });
+
         test('custom React handles retain plugin state', async ({page, evidence}) => {
             const {state, drag, widget, layout} = canvas(page, legacy);
             await page.goto(storyUrl('tests-gridstack--custom-handles'));

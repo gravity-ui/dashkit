@@ -177,7 +177,7 @@ function useMemoStateContext(
     // values stored are not adjusted (as if auto-height was disabled), we correct them using
     // the originalLayouts stored without adjustments.
     const onLayoutChange = React.useCallback<DashKitContextValue['layoutChange']>(
-        (layout) => {
+        (layout, accept) => {
             const currentInnerLayout = layout.map((item) => {
                 if (item.i in originalLayouts.current) {
                     const {
@@ -212,6 +212,9 @@ function useMemoStateContext(
                 layout: layoutAdapter.serializeLayout(currentInnerLayout),
                 config: baselineConfig,
             });
+            if (accept && !accept(newConfig)) {
+                return false;
+            }
 
             // Compare acknowledgments with the defaults in effect when this edit was saved.
             internalBaselineLayoutRef.current = enrichLayoutWithDefaults(
@@ -229,6 +232,7 @@ function useMemoStateContext(
                 onChange,
                 emitDashKitEvent: props.emitDashKitEvent,
             });
+            return true;
         },
         [
             getBaselineLayout,

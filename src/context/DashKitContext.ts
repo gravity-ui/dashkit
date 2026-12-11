@@ -3,6 +3,7 @@ import React from 'react';
 import type {RegisterManager, RegisterManagerPlugin} from '..//utils';
 import type {DashKitProps} from '../components/DashKit';
 import type {
+    Config,
     ConfigItem,
     ConfigLayout,
     DraggedOverItem,
@@ -53,7 +54,7 @@ export type DashKitContextValue = DashkitPropsPassedToCtx & {
     configItems: ConfigItem[];
     layout: ConfigLayout[];
     adjustedLayoutIds: string[];
-    layoutChange: (layout: ConfigLayout[]) => void;
+    layoutChange: (layout: ConfigLayout[], accept?: (config: Config) => boolean) => boolean;
     temporaryLayout: TemporaryLayout | null;
     memorizeOriginalLayout: (
         widgetId: string,

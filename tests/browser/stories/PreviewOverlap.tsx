@@ -25,11 +25,13 @@ export function PreviewOverlap({
     legacy = false,
     allowOverlap = false,
     compactType = null,
+    copiedSize = false,
 }: {
     nested?: boolean;
     legacy?: boolean;
     allowOverlap?: boolean;
     compactType?: CompactType;
+    copiedSize?: boolean;
 }) {
     const Component = legacy ? DashKit : DashKitGridStack;
     const grid = {cols: 12, rowHeight: 40, compactType, allowOverlap, maxRows: 10};
@@ -37,9 +39,13 @@ export function PreviewOverlap({
         i: 'box',
         x: 0,
         y: 0,
-        w: 12,
+        w: copiedSize ? 6 : 12,
         h: 10,
-        subGrid: {padding: [0, 0, 0, 0], gap: [0, 0], grid},
+        subGrid: {
+            padding: [0, 0, 0, 0],
+            gap: [0, 0],
+            grid: {...grid, rowHeight: copiedSize ? 20 : grid.rowHeight},
+        },
     } satisfies ContainerRow;
     const [config, setConfig] = React.useState<Config>(
         withContainerRows(
@@ -65,7 +71,7 @@ export function PreviewOverlap({
                 compactType: nested ? null : compactType,
                 margin: [0, 0],
                 containerPadding: [0, 0],
-                width: 600,
+                width: copiedSize ? undefined : 600,
                 autoSize: false,
                 style: {height: 400},
             }),
@@ -74,7 +80,16 @@ export function PreviewOverlap({
     return (
         <DashKitDnDWrapper>
             <div>
-                <ActionPanel items={[{id: 'add', icon: '+', title: 'Add', dragProps: {type}}]} />
+                <ActionPanel
+                    items={[
+                        {
+                            id: 'add',
+                            icon: '+',
+                            title: copiedSize ? 'Paste' : 'Add',
+                            dragProps: {type, layout: copiedSize ? {w: 2, h: 1} : undefined},
+                        },
+                    ]}
+                />
                 <div style={{width: 600, height: 400}}>
                     <Component
                         config={config}
