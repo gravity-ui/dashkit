@@ -1,7 +1,5 @@
 import React from 'react';
 
-import isFunction from 'lodash/isFunction';
-
 import {FOCUSED_CLASS_NAME} from '../../constants';
 import {DashKitContext} from '../../context';
 import type {ConfigItem, ConfigLayout} from '../../shared';
@@ -75,7 +73,6 @@ type GridItemProps = {
     isPlaceholder?: boolean;
     layoutTransform?: string;
     fillParent?: boolean;
-    groupContent?: React.ReactNode;
 
     onItemMountChange?: DashKitProps['onItemMountChange'];
     onItemRender?: DashKitProps['onItemRender'];
@@ -203,18 +200,6 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
         });
     };
 
-    handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (this.isOwnSurface(event)) {
-            this.props.onMouseDown?.(event);
-        }
-    };
-
-    handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-        if (this.isOwnSurface(event)) {
-            this.props.onTouchStart?.(event);
-        }
-    };
-
     render() {
         // из-за бага, что Grid Items unmounts при изменении static, isDraggable, isResaizable
         // https://github.com/STRML/react-grid-layout/issues/721
@@ -231,7 +216,6 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
             noOverlay,
             focusable,
             withCustomHandle,
-            groupContent,
             isPlaceholder = false,
         } = this.props;
         const {editMode} = this.context;
@@ -262,12 +246,7 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
 
         const preparedChildren = editMode ? children : null;
         const reactGridLayoutProps = editMode
-            ? {
-                  onMouseDown: groupContent ? this.handleMouseDown : onMouseDown,
-                  onMouseUp,
-                  onTouchEnd,
-                  onTouchStart: groupContent ? this.handleTouchStart : onTouchStart,
-              }
+            ? {onMouseDown, onMouseUp, onTouchEnd, onTouchStart}
             : {};
         const reactFocusProps = focusable
             ? {
@@ -282,7 +261,6 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
             <div
                 className={computedClassName}
                 data-qa="dashkit-grid-item"
-                data-dashkit-rgl-group={groupContent ? this.props.id : undefined}
                 data-dashkit-grid-cols={this.props['data-dashkit-grid-cols']}
                 data-dashkit-grid-h={this.props['data-dashkit-grid-h']}
                 data-dashkit-grid-margin-x={this.props['data-dashkit-grid-margin-x']}
@@ -302,36 +280,25 @@ export class GridItem extends React.PureComponent<GridItemProps, GridItemState> 
                 {...reactFocusProps}
             >
                 <div className={b('item', {editMode: editMode && !_editActive && !noOverlay})}>
-                    {groupContent || (
-                        <Item
-                            id={this.props.id}
-                            item={this.props.item}
-                            shouldItemUpdate={!isDragging}
-                            width={width}
-                            height={height}
-                            transform={transform}
-                            isPlaceholder={isPlaceholder}
-                            adjustWidgetLayout={this.props.adjustWidgetLayout}
-                            layout={this.props.layout}
-                            forwardedPluginRef={this.props.forwardedPluginRef}
-                            onItemMountChange={this.props.onItemMountChange}
-                            onItemRender={this.props.onItemRender}
-                            gridLayout={this.props.gridLayout}
-                        />
-                    )}
+                    <Item
+                        id={this.props.id}
+                        item={this.props.item}
+                        shouldItemUpdate={!isDragging}
+                        width={width}
+                        height={height}
+                        transform={transform}
+                        isPlaceholder={isPlaceholder}
+                        adjustWidgetLayout={this.props.adjustWidgetLayout}
+                        layout={this.props.layout}
+                        forwardedPluginRef={this.props.forwardedPluginRef}
+                        onItemMountChange={this.props.onItemMountChange}
+                        onItemRender={this.props.onItemRender}
+                        gridLayout={this.props.gridLayout}
+                    />
                 </div>
-                {!groupContent && !noOverlay && this.renderOverlay()}
+                {!noOverlay && this.renderOverlay()}
                 {preparedChildren}
             </div>
-        );
-    }
-
-    private isOwnSurface(event: React.SyntheticEvent<HTMLDivElement>) {
-        const {target} = event;
-        return (
-            'closest' in target &&
-            isFunction(target.closest) &&
-            target.closest('.react-grid-item') === event.currentTarget
         );
     }
 }

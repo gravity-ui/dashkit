@@ -422,7 +422,7 @@ export function reflowLayout({
         isNewItem?: boolean,
     ) => {
         memo[item.i] = i;
-        const parent = item.containerId || resolveLayoutGroup(item);
+        const parent = resolveLayoutGroup(item);
 
         if (byGroup[parent]) {
             if (isNewItem) {
@@ -459,21 +459,13 @@ export function reflowLayout({
                 return memo;
             }
 
-            const byId = new Map(layoutItems.map((row) => [row.i, row]));
             const compactedList = compact(
-                layoutItems.map((item) => (item.subGrid ? {...item, static: true} : item)),
+                layoutItems,
                 reflowOptions.compactType,
                 reflowOptions.cols,
             ).map((item) => {
                 // SAFETY: compact retains all required geometry fields and CONFIG_LAYOUT_FIELDS includes them.
                 const cleanCopy = pick(item, CONFIG_LAYOUT_FIELDS) as ConfigLayout;
-                const original = byId.get(item.i);
-                if (original?.subGrid) {
-                    cleanCopy.subGrid = original.subGrid;
-                }
-                if (original?.containerId) {
-                    return {...cleanCopy, containerId: original.containerId};
-                }
                 if (groupId === DEFAULT_GROUP) {
                     return cleanCopy;
                 }

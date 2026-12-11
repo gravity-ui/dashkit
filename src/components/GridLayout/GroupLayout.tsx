@@ -13,8 +13,6 @@ import {shallowArrayEqual, shallowObjectEqual} from './utils';
 export interface GroupLayoutProps {
     group: string;
     renderItems: ConfigItem[];
-    groupContents?: ReadonlyMap<string, React.ReactNode>;
-    layoutRestoreRevision: number;
 
     // Pre-computed by GridLayout.renderGroup (stable refs via getMemoGroupProps)
     properties: Partial<ReactGridLayoutProps>;
@@ -43,8 +41,6 @@ function groupLayoutPropsAreEqual(prev: GroupLayoutProps, next: GroupLayoutProps
     const needRerenderIfChanged =
         prev.group !== next.group ||
         prev.layout !== next.layout ||
-        prev.groupContents !== next.groupContents ||
-        prev.layoutRestoreRevision !== next.layoutRestoreRevision ||
         !shallowArrayEqual(prev.renderItems, next.renderItems) ||
         !shallowObjectEqual(prev.properties, next.properties);
 
@@ -63,8 +59,6 @@ function groupLayoutPropsAreEqual(prev: GroupLayoutProps, next: GroupLayoutProps
 export const GroupLayout = React.memo(function GroupLayout({
     group,
     renderItems,
-    groupContents,
-    layoutRestoreRevision,
     properties,
     compactType,
     callbacks,
@@ -111,7 +105,6 @@ export const GroupLayout = React.memo(function GroupLayout({
                     forwardedPluginRef={getMemoForwardRefCallback(keyId)}
                     id={keyId}
                     item={item}
-                    groupContent={groupContents?.get(keyId)}
                     layout={layout}
                     adjustWidgetLayout={adjustWidgetLayout}
                     isDragging={isDragging}
@@ -129,7 +122,6 @@ export const GroupLayout = React.memo(function GroupLayout({
         });
     }, [
         renderItems,
-        groupContents,
         isAnyDragging,
         currentDraggingItemId,
         isAnyDraggedOut,
@@ -147,28 +139,15 @@ export const GroupLayout = React.memo(function GroupLayout({
         editMode,
     ]);
 
-    const isDraggable = properties.isDraggable ?? editMode;
-    const isResizable = properties.isResizable ?? editMode;
-    // Preserve group positions during native compaction while allowing explicit edits.
-    const nativeLayout = React.useMemo(
-        () =>
-            groupContents
-                ? layout.map((row) =>
-                      row.subGrid ? {...row, static: true, isDraggable, isResizable} : row,
-                  )
-                : layout,
-        [groupContents, layout, isDraggable, isResizable],
-    );
-
     return (
         <Layout
             key={`group_${group}`}
             isDraggable={editMode}
-            externalLayoutRevision={externalLayoutRevision + layoutRestoreRevision}
+            externalLayoutRevision={externalLayoutRevision}
             isResizable={editMode}
             {...properties}
             compactType={compactType}
-            layout={nativeLayout}
+            layout={layout}
             draggableCancel={`.${DRAGGABLE_CANCEL_CLASS_NAME}`}
             draggableHandle={draggableHandleClassName ? `.${draggableHandleClassName}` : undefined}
             onDragStart={callbacks.onDragStart}

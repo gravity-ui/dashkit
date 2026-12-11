@@ -246,7 +246,11 @@ test.each([DashKit, DashKitGridStack])(
         );
         expect(() =>
             Engine.setItem({config: flat, item: {type, data: {}, layout: incoming}}),
-        ).toThrow('missing container descriptor for "box"');
+        ).toThrow(
+            Engine === DashKit
+                ? 'unknown container "box"'
+                : 'missing container descriptor for "box"',
+        );
         expect(() =>
             Engine.setItem({
                 config: flat,
@@ -254,10 +258,11 @@ test.each([DashKit, DashKitGridStack])(
                 options: {updateLayout: [incoming]},
             }),
         ).toThrow('unknown container "box"');
-        expect(Engine.reflowLayout({layout: [box], newLayoutItem: incoming})).toEqual([
-            box,
-            incoming,
-        ]);
+        expect(
+            Engine.reflowLayout({layout: [box], newLayoutItem: incoming, groups: groups(null)}),
+        ).toEqual(
+            Engine === DashKit ? [{i: incoming.i, x: 0, y: 0, w: 12, h: 1}] : [box, incoming],
+        );
     },
 );
 
@@ -279,7 +284,7 @@ test.each([Infinity, 0])('legacy setItem ignores default membership with y=%s', 
             config: flat,
             item: {...item, layout: {x: 0, y, w: 1, h: 1, containerId: 'box'}},
         }),
-    ).toThrow('missing container descriptor for "box"');
+    ).toThrow('unknown container "box"');
     expect(JSON.stringify({flat, item})).toBe(before);
 
     const override = {
@@ -446,27 +451,43 @@ test('fractional geometry fits a container with less than one row of physical ca
     expect(JSON.stringify(document)).toBe(before);
 });
 
-// Critical: yes. RGL must preserve the same saved document when opening or editing a group.
-test.each([
-    config,
-    withGroupRows(
+// Critical: yes. Rollback must keep widgets accessible and preserve saved data until an edit.
+test('RGL appends nested widgets after the root widgets', () => {
+    const nested = withGroupRows(
         {
             ...config,
-            items: [{id: 'a', type, data: {}, namespace: 'default'}],
-            layout: [{i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'}],
+            items: ['root', 'a', 'b'].map((id) => ({id, type, data: {}, namespace: 'default'})),
+            layout: [
+                {i: 'root', x: 8, y: 0, w: 2, h: 2, parent: 'slide'},
+                {i: 'a', x: 0, y: 0, w: 1, h: 1, containerId: 'box'},
+                {i: 'b', x: 0, y: 0, w: 1, h: 1, containerId: 'inner'},
+            ],
         },
-        [box],
-    ),
-])('RGL accepts nested documents without flattening them: %j', (nested) => {
+        [
+            {...box, parent: 'slide'},
+            {...box, i: 'inner', containerId: 'box'},
+        ],
+    );
+    const rootZones = [
+        {
+            id: 'slide',
+            gridProperties: () => ({cols: 12, rowHeight: 18, margin: [0, 0] as [number, number]}),
+        },
+    ];
     const before = JSON.stringify(nested);
-    expect(() =>
-        new DashKit({...DashKit.defaultProps, config: nested, editMode: true}).render(),
-    ).not.toThrow();
-    const result = DashKit.setItem({config: nested, item: {type, data: {}}});
-    expect(result.layout.slice(0, nested.layout.length)).toEqual(nested.layout);
-    expect(() =>
-        DashKit.removeItem({config: nested, id: 'missing', itemsStateAndParams: {}}),
-    ).toThrow('unknown item');
-    expect(DashKit.reflowLayout({...nested})).toEqual(nested.layout);
+    const flat = DashKit.reflowLayout({layout: nested.layout, groups: rootZones});
+    expect(flat).toEqual([
+        {i: 'root', x: 8, y: 0, w: 2, h: 2, parent: 'slide'},
+        {i: 'a', x: 0, y: 2, w: 12, h: 1, parent: 'slide'},
+        {i: 'b', x: 0, y: 3, w: 12, h: 1, parent: 'slide'},
+    ]);
+    const result = DashKit.setItem({
+        config: nested,
+        groups: rootZones,
+        item: {type, data: {}, layout: {containerId: 'inner', x: 0, y: 0, w: 1, h: 1}},
+    });
+    expect(result.items.map(({id}) => id)).toEqual(['root', 'a', 'b', result.layout.at(-1)?.i]);
+    expect(result.layout.slice(0, 3)).toEqual(flat);
+    expect(result.layout.at(-1)).toMatchObject({parent: 'slide', x: 0, y: 4, w: 12, h: 1});
     expect(JSON.stringify(nested)).toBe(before);
 });

@@ -53,10 +53,7 @@ export type DashKitContextValue = DashkitPropsPassedToCtx & {
     configItems: ConfigItem[];
     layout: ConfigLayout[];
     adjustedLayoutIds: string[];
-    layoutChange: (
-        layout: ConfigLayout[],
-        canSave?: (savedLayout: ConfigLayout[]) => boolean,
-    ) => void;
+    layoutChange: (layout: ConfigLayout[]) => void;
     temporaryLayout: TemporaryLayout | null;
     memorizeOriginalLayout: (
         widgetId: string,

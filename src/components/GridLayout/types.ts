@@ -14,7 +14,6 @@ export type GridLayoutState = {
     isPageHidden: boolean;
     currentDraggingElement: CurrentDraggingElement | null;
     draggedOverGroup: string | null;
-    layoutRestoreRevision: number;
 };
 
 export type CurrentDraggingElement = {
