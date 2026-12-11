@@ -12,6 +12,7 @@ import type {
 } from '../../../src/typings';
 
 const GROUP_WIDTH = 320;
+const DESTINATION_COLS = 36;
 const groupStyle: React.CSSProperties = {
     display: 'inline-block',
     verticalAlign: 'top',
@@ -39,6 +40,11 @@ const initial: Config = {
         {i: 'moving', parent: 'source', x: 0, y: 0, w: GROUP_WIDTH, h: 80},
         {i: 'neighbor', parent: 'destination', x: 0, y: 210, w: 80, h: 30},
     ],
+};
+
+const outOfBoundsConfig: Config = {
+    ...initial,
+    layout: initial.layout.map((row) => (row.i === 'neighbor' ? {...row, x: 33, w: 5} : row)),
 };
 
 function Destination({children}: {children: React.ReactNode}) {
@@ -75,7 +81,7 @@ const groups: DashKitGroup[] = [
         id: 'source',
         gridProperties,
         render: (id, children) => (
-            <section key={id} aria-label="Source group" style={groupStyle}>
+            <section key={id} aria-label="Source group" data-qa="source-grid" style={groupStyle}>
                 {children}
             </section>
         ),
@@ -87,18 +93,29 @@ const groups: DashKitGroup[] = [
     },
 ];
 
-function DeferredGroupFixture({legacy = false, editMode = false}) {
+const outOfBoundsGroups = groups.map((group) =>
+    group.id === 'destination'
+        ? {...group, gridProperties: () => ({...gridProperties(), cols: DESTINATION_COLS})}
+        : group,
+);
+
+function DeferredGroupFixture({legacy = false, editMode = false, outOfBoundsNeighbor = false}) {
     const Engine = legacy ? DashKit : DashKitGridStack;
     const [changes, setChanges] = React.useState<Config[]>([]);
     const [stop, setStop] = React.useState('');
-    const config = changes.at(-1) ?? initial;
-    const sectionHeader = (target: EventTarget | null) =>
+    const config = changes.at(-1) ?? (outOfBoundsNeighbor ? outOfBoundsConfig : initial);
+    const groupTarget = (target: EventTarget | null) =>
         target instanceof Element
-            ? target.closest<HTMLButtonElement>('[data-qa="destination-header"]')
+            ? target.closest<HTMLElement>(
+                  '[data-qa="source-grid"], [data-qa="destination-header"], [data-qa="destination-grid"]',
+              )
             : null;
     const openUnderPointer: ItemManipulationCallback = ({e}) => {
-        const header = sectionHeader(e.target);
-        if (header?.getAttribute('aria-expanded') === 'false') {
+        const header = groupTarget(e.target);
+        if (
+            header?.dataset.qa === 'destination-header' &&
+            header.getAttribute('aria-expanded') === 'false'
+        ) {
             header.click();
         }
     };
@@ -110,9 +127,9 @@ function DeferredGroupFixture({legacy = false, editMode = false}) {
                     editMode={editMode}
                     noOverlay
                     config={config}
-                    groups={groups}
+                    groups={outOfBoundsNeighbor ? outOfBoundsGroups : groups}
                     onDrag={openUnderPointer}
-                    onDragStop={({e}) => setStop(sectionHeader(e.target) ? 'header' : 'grid')}
+                    onDragStop={({e}) => setStop(groupTarget(e.target)?.dataset.qa ?? '')}
                     onChange={({config: next}) => setChanges((previous) => [...previous, next])}
                 />
             </div>
@@ -128,4 +145,4 @@ export default {title: 'Tests/Deferred Groups', component: DeferredGroupFixture}
 export const Deferred: StoryFn<typeof DeferredGroupFixture> = (args) => (
     <DeferredGroupFixture {...args} />
 );
-Deferred.args = {legacy: false, editMode: false};
+Deferred.args = {legacy: false, editMode: false, outOfBoundsNeighbor: false};

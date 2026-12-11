@@ -885,6 +885,7 @@ class GridStackCanvas extends React.PureComponent {
         const {configItems, layout, temporaryLayout} = this.context;
         const {containers, widgets: activeLayout} = this.resolvedLayout;
         const before = this.renderKey();
+        const previouslyMounted = mountedRoots && new Set(this.grids.keys());
         const inScope = (key: string) => !mountedRoots || mountedRoots.has(key);
         try {
             const replaced = [...this.grids].flatMap(([key, record]) =>
@@ -1086,6 +1087,20 @@ class GridStackCanvas extends React.PureComponent {
                     this.syncDragHandle(id);
                 }
             });
+            const active = this.active;
+            if (active && mountedRoots && previouslyMounted) {
+                // First mounts replace saved coordinates with the restored geometry in the baseline.
+                const newGrids = new Set(
+                    [...mountedRoots].filter((key) => !previouslyMounted.has(key)),
+                );
+                active.initialLayout = this.readDocument(active.initialLayout, newGrids);
+                if (!active.resize) {
+                    const initialByGrid = groupBy(active.initialLayout, getGridKey);
+                    mountedRoots.forEach((key) =>
+                        this.grids.get(key)?.engine.setGestureStart(initialByGrid[key] ?? []),
+                    );
+                }
+            }
         } finally {
             this.grids.forEach(({engine}, key) => {
                 if (inScope(key)) {
@@ -1683,11 +1698,11 @@ class GridStackCanvas extends React.PureComponent {
         const record = requireValue(this.grids.get(key), 'grid record');
         return record.containerId ? {containerId: record.containerId} : {parent: record.parent};
     }
-    private readDocument() {
-        return projectLayoutDocument(this.context.layout, (id) => {
+    private readDocument(layout = this.context.layout, gridKeys?: ReadonlySet<string>) {
+        return projectLayoutDocument(layout, (id) => {
             const host = this.hosts.get(id);
             const node = host?.el.gridstackNode;
-            if (!host || !node) {
+            if (!host || !node || (gridKeys && !gridKeys.has(host.key))) {
                 return undefined;
             }
             const {i: _i, ...geometry} = position(id, node);
