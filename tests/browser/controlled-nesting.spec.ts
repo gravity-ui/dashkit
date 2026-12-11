@@ -4,8 +4,8 @@ import {expect} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
-import {checked, test} from './fixtures';
 import {containerRows} from './container-fixture';
+import {checked, test} from './fixtures';
 
 // Critical: yes. A nested handle must not move or focus a different widget through its ancestor.
 test('custom handles retain child ownership and container padding remains draggable without child focus', async ({

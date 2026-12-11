@@ -5,8 +5,8 @@ import type {Page} from '@playwright/test';
 
 import type {Config} from '../../src/shared';
 
-import {checked, dropPalette, storyUrl, test} from './fixtures';
 import {containerRows} from './container-fixture';
+import {checked, dropPalette, storyUrl, test} from './fixtures';
 import type {NativeElement} from './types';
 
 async function hover(page: Page) {
