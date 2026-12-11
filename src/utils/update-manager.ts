@@ -34,6 +34,7 @@ import type {
     StateAndParamsMetaData,
     StringParams,
 } from '../shared';
+import {getItemIds} from '../shared/modules/uniq-id';
 import type {
     AddConfigItem,
     AddNewItemOptions,
@@ -272,10 +273,21 @@ type GetNewItemDataArgs = {
     salt: Config['salt'];
     counter: Config['counter'];
     options: SetItemOptions;
+    isContainer: boolean;
 };
 
-function getNewItemData({item, config, counter: argsCounter, salt, options}: GetNewItemDataArgs) {
+function getNewItemData({
+    item,
+    config,
+    counter: argsCounter,
+    salt,
+    options,
+    isContainer,
+}: GetNewItemDataArgs) {
     const excludeIds = [...(options.excludeIds || [])];
+    if (isContainer) {
+        return {data: item.data, counter: argsCounter, excludeIds};
+    }
     let counter = argsCounter;
 
     let data = item.data;
@@ -505,7 +517,14 @@ export class UpdateManager {
     }) {
         const salt = config.salt;
 
-        const newItemData = getNewItemData({item, config, salt, counter: config.counter, options});
+        const newItemData = getNewItemData({
+            item,
+            config,
+            salt,
+            counter: config.counter,
+            options,
+            isContainer: Boolean(layout.subGrid),
+        });
         let counter = newItemData.counter;
 
         const newIdData = getNewId({config, salt, counter, excludeIds: newItemData.excludeIds});
@@ -609,6 +628,7 @@ export class UpdateManager {
             salt: config.salt,
             counter: config.counter,
             options,
+            isContainer: config.layout.some(({i, subGrid}) => i === item.id && subGrid),
         });
 
         const updatedItem = {...item, data, namespace};
@@ -651,13 +671,8 @@ export class UpdateManager {
         const itemIndex = config.items.findIndex((item) => item.id === id);
         const item = config.items[itemIndex] || config.globalItems?.[globalItemIndex];
 
-        let itemIds = [id];
-        if (isItemWithTabs(item)) {
-            itemIds = [id].concat(item.data.tabs.map((tab) => tab.id));
-        }
-        if (isItemWithGroup(item)) {
-            itemIds = [id].concat(item.data.group.map((groupItem) => groupItem.id));
-        }
+        const isContainer = config.layout.some(({i, subGrid}) => i === id && subGrid);
+        const itemIds = getItemIds(item, isContainer);
         const connections = config.connections.filter(
             ({from, to}) => !itemIds.includes(from) && !itemIds.includes(to),
         );

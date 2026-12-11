@@ -1,8 +1,18 @@
 import Hashids from 'hashids';
 
-import type {Config} from '../types';
+import type {Config, ConfigItem} from '../types';
 
 import {getAllConfigItems, isItemWithGroup, isItemWithTabs} from './helpers';
+
+export function getItemIds(item: ConfigItem, isContainer: boolean) {
+    return isContainer
+        ? [item.id]
+        : [
+              item.id,
+              ...(isItemWithTabs(item) ? item.data.tabs.map(({id}) => id) : []),
+              ...(isItemWithGroup(item) ? item.data.group.map(({id}) => id) : []),
+          ];
+}
 
 export function extractIdsFromConfig(config: Config): string[] {
     const ids: string[] = [];
@@ -10,15 +20,10 @@ export function extractIdsFromConfig(config: Config): string[] {
     const items = getAllConfigItems(config);
     const connections = config.connections || [];
     const layout = config.layout || [];
+    const containerIds = new Set(layout.filter(({subGrid}) => subGrid).map(({i}) => i));
 
     items.forEach((item) => {
-        ids.push(item.id);
-        if (isItemWithTabs(item)) {
-            item.data.tabs.forEach((tabItem) => ids.push(tabItem.id));
-        }
-        if (isItemWithGroup(item)) {
-            item.data.group.forEach((groupItem) => ids.push(groupItem.id));
-        }
+        ids.push(...getItemIds(item, containerIds.has(item.id)));
     });
     connections.forEach(({from, to}) => ids.push(from, to));
     layout.forEach(({i}) => ids.push(i));

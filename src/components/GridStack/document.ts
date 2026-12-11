@@ -3,21 +3,14 @@ import isString from 'lodash/isString';
 
 import {DEFAULT_GROUP, TEMPORARY_ITEM_ID} from '../../constants/common';
 import {getAllConfigItems} from '../../shared';
-import type {Config, ConfigItem, ConfigLayout, ConfigSubGrid} from '../../shared';
+import type {Config, ConfigLayout, ConfigSubGrid} from '../../shared';
+import {getItemIds} from '../../shared/modules/uniq-id';
 import type {DashKitGroup, ReactGridLayoutProps} from '../../typings';
 
 function fail(message: string): never {
     throw new Error(`DashKitGridStack: ${message}`);
 }
 const positive = (value: number) => Number.isFinite(value) && value > 0;
-
-function getItemIds(items: ConfigItem[]) {
-    return items.flatMap((item) => [
-        item.id,
-        ...(item.data.tabs || []).map(({id}) => id),
-        ...(item.data.group || []).map(({id}) => id),
-    ]);
-}
 
 function validateIds(ids: string[]) {
     const seen = new Set<string>();
@@ -47,8 +40,9 @@ export function validateConfig(config: Config, groups?: DashKitGroup[]) {
     }
 
     const items = getAllConfigItems(config);
+    const containerIds = new Set(config.layout.filter(({subGrid}) => subGrid).map(({i}) => i));
 
-    validateIds(getItemIds(items));
+    validateIds(items.flatMap((item) => getItemIds(item, containerIds.has(item.id))));
     const document = validateLayout(config.layout, groups);
 
     const widgetIds = new Set(items.map(({id}) => id));
