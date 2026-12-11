@@ -36,6 +36,7 @@ type NativeInternals = {
     _extraDragRow?: number;
     _leave(el: GridItemHTMLElement, helper?: GridItemHTMLElement): void;
     _updateContainerHeight(): GridStack;
+    _sortDom(): GridStack;
     _writePosAttr(el: GridItemHTMLElement, node: GridStackNode): GridStack;
     _onStartMoving(
         el: GridItemHTMLElement,
@@ -192,6 +193,19 @@ export class DashKitNativeGrid extends NativeBase {
         native.enable();
         this.opts.draggable = {...this.opts.draggable, handle: selector};
         this.prepareDragDrop(el);
+    }
+
+    _sortDom() {
+        if (!this.properties?.().allowOverlap) {
+            return super._sortDom();
+        }
+        // In overlapping grids, DashKit's item order determines which widget is in front.
+        for (const {subGrid} of this.engine.nodes) {
+            if (subGrid instanceof DashKitNativeGrid) {
+                subGrid._sortDom();
+            }
+        }
+        return this;
     }
 
     refreshPositions() {
