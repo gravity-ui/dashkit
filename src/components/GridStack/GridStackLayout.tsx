@@ -588,7 +588,7 @@ class GridStackCanvas extends React.PureComponent {
             // Leaving a preview can displace widgets in another grid before the source is reached.
             let restored = false;
             this.grids.forEach(({engine: currentEngine}) => {
-                if (currentEngine.restoreDragPositions()) {
+                if (currentEngine.restoreGesturePositions()) {
                     restored = true;
                 }
             });
@@ -1407,9 +1407,15 @@ class GridStackCanvas extends React.PureComponent {
             height: visible.height,
             initialLayout: this.readDocument(),
         };
-        if (!this.active.resize) {
+        if (this.active.resize) {
+            if (!record.engine.layoutPolicy.allowOverlap) {
+                record.engine.setGestureStart(
+                    this.active.initialLayout.filter((row) => getGridKey(row) === host.key),
+                );
+            }
+        } else {
             const initialByGrid = groupBy(this.active.initialLayout, getGridKey);
-            this.grids.forEach(({engine}, key) => engine.setDragStart(initialByGrid[key] ?? []));
+            this.grids.forEach(({engine}, key) => engine.setGestureStart(initialByGrid[key] ?? []));
         }
         this.starting = true;
         try {
@@ -1495,7 +1501,7 @@ class GridStackCanvas extends React.PureComponent {
             } finally {
                 for (const {engine, grid} of this.grids.values()) {
                     engine.dropSize = undefined;
-                    engine.setDragStart();
+                    engine.setGestureStart();
                     grid.clearDragRows();
                     grid.clearTransformProbes();
                 }
@@ -1691,7 +1697,7 @@ class GridStackCanvas extends React.PureComponent {
         const samePosition = isEqual(entry, this.palettePosition);
         if (this.preview && !samePosition) {
             // Intermediate palette collisions must not displace widgets at the final cell.
-            engine.restoreDragPositions();
+            engine.restoreGesturePositions();
         }
         if (!engine.willItFit({id: entry.i, ...entry})) {
             this.clearPreview();
@@ -1710,7 +1716,7 @@ class GridStackCanvas extends React.PureComponent {
         }
         if (!this.preview) {
             const key = getGridKey(entry);
-            engine.setDragStart(layout.filter((row) => getGridKey(row) === key));
+            engine.setGestureStart(layout.filter((row) => getGridKey(row) === key));
         }
         const before = this.renderKey();
         this.preview = {
@@ -1815,7 +1821,7 @@ class GridStackCanvas extends React.PureComponent {
             throw error;
         }
         this.palettePosition = undefined;
-        record.engine.setDragStart();
+        record.engine.setGestureStart();
     };
     private paletteLeave = (event: DragEvent) => {
         const record = [...this.grids.values()].find(({root}) => root === event.currentTarget);
@@ -1838,7 +1844,7 @@ class GridStackCanvas extends React.PureComponent {
             const record = this.grids.get(host.key);
             if (record) {
                 const {grid, engine} = record;
-                engine.setDragStart();
+                engine.setGestureStart();
                 const restoring = engine.restoring;
                 engine.restoring = true;
                 try {

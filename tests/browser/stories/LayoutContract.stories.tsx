@@ -10,6 +10,7 @@ import type {DashKitGroup, PluginWidgetProps} from '../../../src/typings';
 
 const type = 'layout-contract-widget';
 const boundedType = 'layout-contract-bounded-widget';
+const compactType = 'layout-contract-compact-widget';
 let identity = 0;
 class Widget extends React.Component<PluginWidgetProps> {
     private identity = ++identity;
@@ -68,6 +69,11 @@ DashKit.reloadPlugins({
     defaultLayout: {w: 2, h: 2, minW: 1, minH: 1, maxW: 4, maxH: 4},
     renderer: (props, ref) => <Widget {...props} ref={ref} />,
 });
+DashKit.reloadPlugins({
+    type: compactType,
+    defaultLayout: {minW: 1, minH: 1},
+    renderer: (props, ref) => <Widget {...props} ref={ref} />,
+});
 
 const initial: Config = {
     salt: 'layout-contract',
@@ -123,6 +129,21 @@ const adjacentInitial: Config = {
         {i: 'b', x: 2, y: 8, w: 4, h: 8},
     ],
 };
+const resizeCollisionInitial: Config = {
+    ...initial,
+    items: ['a', 'text', 'b', 'c'].map((id) => ({
+        id,
+        type: compactType,
+        namespace: 'default',
+        data: {},
+    })),
+    layout: [
+        {i: 'a', x: 0, y: 0, w: 6, h: 6},
+        {i: 'text', x: 6, y: 0, w: 6, h: 2},
+        {i: 'b', x: 6, y: 2, w: 3, h: 4},
+        {i: 'c', x: 9, y: 2, w: 3, h: 4},
+    ],
+};
 const adjacentGroups: DashKitGroup[] = [
     {
         gridProperties: () => ({
@@ -139,18 +160,25 @@ const engines = {legacy: DashKit, gridstack: DashKitGridStack};
 function Contract({
     engine = 'legacy',
     bounded = false,
-    adjacent = false,
+    compactLayout,
     customResize = false,
     delayedAck = false,
 }: {
     engine?: keyof typeof engines;
     bounded?: boolean;
-    adjacent?: boolean;
+    compactLayout?: 'adjacent' | 'resize-collision';
     customResize?: boolean;
     delayedAck?: boolean;
 }) {
     const Component = engines[engine];
-    const initialConfig = adjacent ? adjacentInitial : bounded ? boundedInitial : initial;
+    const initialConfig =
+        compactLayout === 'resize-collision'
+            ? resizeCollisionInitial
+            : compactLayout === 'adjacent'
+              ? adjacentInitial
+              : bounded
+                ? boundedInitial
+                : initial;
     const [config, setConfig] = React.useState(initialConfig);
     const [savedConfig, setSavedConfig] = React.useState(config);
     const [editing, setEditing] = React.useState(true);
@@ -158,7 +186,7 @@ function Contract({
     const [events, setEvents] = React.useState(0);
     const [northWest, setNorthWest] = React.useState(false);
     const [handleLabel, setHandleLabel] = React.useState('old');
-    let activeGroups = adjacent ? adjacentGroups : bounded ? boundedGroups : groups;
+    let activeGroups = compactLayout ? adjacentGroups : bounded ? boundedGroups : groups;
     if (customResize) {
         activeGroups = [
             {
@@ -228,8 +256,15 @@ export default {title: 'Tests/Layout Contract', component: Contract} as Meta;
 export const FlatContract: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 FlatContract.args = {engine: 'legacy'};
 
-export const AdjacentContract: StoryFn<typeof Contract> = (args) => <Contract {...args} adjacent />;
+export const AdjacentContract: StoryFn<typeof Contract> = (args) => (
+    <Contract {...args} compactLayout="adjacent" />
+);
 AdjacentContract.args = {engine: 'legacy'};
+
+export const ResizeCollision: StoryFn<typeof Contract> = (args) => (
+    <Contract {...args} compactLayout="resize-collision" />
+);
+ResizeCollision.args = {engine: 'legacy'};
 
 export const BoundedContract: StoryFn<typeof Contract> = (args) => <Contract {...args} />;
 BoundedContract.args = {engine: 'legacy', bounded: true};

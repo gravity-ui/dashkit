@@ -122,7 +122,7 @@ export class DashKitNativeGrid extends NativeBase {
         }
         super._leave(el, helper);
         if (this.engine instanceof DashKitEngine) {
-            this.engine.restoreDragPositions();
+            this.engine.restoreGesturePositions();
         }
         this.clearDragRows();
     }
@@ -330,7 +330,7 @@ export class DashKitNativeGrid extends NativeBase {
                 x === node.x &&
                 y === node.y &&
                 engine instanceof DashKitEngine &&
-                engine.previewDrag(node, {
+                engine.previewGesture(node, {
                     x,
                     y,
                     cellWidth: width,

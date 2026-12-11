@@ -692,4 +692,52 @@ for (const engine of ['legacy', 'gridstack'] as const) {
                 {...initial.layout[1], y: initial.layout[0].y},
             ]);
     });
+
+    test(`[${engine}] returning a held resize restores displaced widgets without saving`, async ({
+        page,
+    }) => {
+        await page.goto(storyUrl('resize-collision', {engine}));
+        const widget = page.locator('[data-widget-id="a"]');
+        const item = widget.locator('xpath=ancestor::*[@data-qa="dashkit-grid-item"][1]');
+        const handle =
+            engine === 'gridstack'
+                ? page.locator('[data-dashkit-id="a"] > .ui-resizable-se')
+                : item.locator('.react-resizable-handle-se');
+        const positions = () =>
+            page.locator('[data-widget-id]:not([data-widget-id="a"])').evaluateAll((elements) =>
+                Object.fromEntries(
+                    elements.map((element) => {
+                        const {x, y, width, height} = element.getBoundingClientRect();
+                        return [element.getAttribute('data-widget-id'), {x, y, width, height}];
+                    }),
+                ),
+            );
+        await widget.waitFor();
+        const initial = await positions();
+        const width = async () => checked(await widget.boundingBox()).width;
+        const initialWidth = await width();
+        const saved = page.locator('[data-qa="saved-config"]');
+        const initialConfig = checked(await saved.textContent());
+        const point = checked(await handle.boundingBox());
+        const x = point.x + point.width / 2;
+        const y = point.y + point.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        try {
+            await page.mouse.move(x + 106, y, {steps: 8});
+            await expect
+                .poll(async () => (await positions()).text.y)
+                .toBeGreaterThan(initial.text.y);
+            await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
+            await page.mouse.move(x + 40, y);
+            await expect.poll(width).toBeLessThan(initialWidth + 90);
+            await page.mouse.move(x, y);
+            await expect.poll(positions).toEqual(initial);
+        } finally {
+            await page.mouse.up();
+        }
+        await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 0');
+        await expect(saved).toHaveText(initialConfig);
+        await expect.poll(width).toBe(initialWidth);
+    });
 }

@@ -259,7 +259,7 @@ test.each([true, false])(
         engine.batchUpdate();
         layout.forEach(({i, ...position}) => engine.addNode({id: i, ...position}));
         engine.batchUpdate(false);
-        engine.setDragStart(layout);
+        engine.setGestureStart(layout);
 
         const dragged = requireValue(
             engine.nodes.find(({id}) => id === 'b'),
