@@ -8,6 +8,34 @@ function pointerDropShape({clientX: left, clientY: top}: MouseEvent) {
     return {left, top, right: left + 1, bottom: top + 1, width: 1, height: 1};
 }
 
+function scrollPadding(value: string, height: number) {
+    const amount = Number.parseFloat(value) || 0;
+    return value.endsWith('%') ? (amount / 100) * height : amount;
+}
+
+function visibleScrollEdges(scrollEl: HTMLElement) {
+    const viewport = Utils.getVisibleViewport();
+    const {scrollPaddingTop, scrollPaddingBottom} = getComputedStyle(scrollEl);
+    const rect = scrollEl.getBoundingClientRect();
+    if (scrollPaddingTop === 'auto' && scrollPaddingBottom === 'auto') {
+        return {
+            top: Math.max(viewport.top, rect.top),
+            bottom: Math.min(viewport.bottom, rect.bottom),
+        };
+    }
+
+    const height = scrollEl.clientHeight;
+    const top = scrollEl === document.scrollingElement ? 0 : rect.top + scrollEl.clientTop;
+
+    return {
+        top: Math.max(viewport.top, top + scrollPadding(scrollPaddingTop, height)),
+        bottom: Math.min(
+            viewport.bottom,
+            top + height - scrollPadding(scrollPaddingBottom, height),
+        ),
+    };
+}
+
 type Transform = {xScale: number; yScale: number; xOffset: number; yOffset: number};
 type NativeDraggable = {
     dragTransform: Transform;
@@ -174,11 +202,14 @@ export class DashKitNativeGrid extends NativeBase {
         const drag = (el as DDElementHost).ddElement?.ddDraggable as
             | (NonNullable<NonNullable<DDElementHost['ddElement']>['ddDraggable']> & {
                   _dropShape: typeof pointerDropShape;
+                  _scrollEdges: typeof visibleScrollEdges;
               })
             | undefined;
         if (drag) {
             // DashKit chooses drop zones by pointer position, regardless of where the widget was grabbed.
             drag._dropShape = pointerDropShape;
+            // Sticky controls can obscure part of the scrollport.
+            drag._scrollEdges = visibleScrollEdges;
         }
         return this;
     }
