@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+import {expect} from '@playwright/test';
+
 import type {Config} from '../../src/shared';
 
 import {boundary, strictLifecycle} from './boundary-utils';
@@ -89,12 +91,20 @@ for (const legacy of [false, true]) {
             const hx = rect.x + position.x;
             const hy = rect.y + position.y;
             await page.mouse.down();
-            await frames();
-            await page.mouse.move(hx + 5, hy);
-            await frames();
-            await page.mouse.move(hx + 54, hy, {steps: 8});
-            await frames();
-            await page.mouse.up();
+            try {
+                await frames();
+                await page.mouse.move(hx + 5, hy);
+                await frames();
+                await page.mouse.move(hx + 54, hy);
+                await expect
+                    .poll(
+                        async () =>
+                            checked(await page.locator('[data-widget-id="a"]').boundingBox()).width,
+                    )
+                    .toBe(a.width + 54);
+            } finally {
+                await page.mouse.up();
+            }
             await frames();
             const afterRevealDrag = await snapshot();
             assert.equal(afterRevealDrag.events, 'Events: 1');

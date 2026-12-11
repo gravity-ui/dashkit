@@ -728,7 +728,9 @@ for (const engine of ['legacy', 'gridstack'] as const) {
         await page.mouse.move(x, y);
         await page.mouse.down();
         try {
-            await page.mouse.move(x + 106, y, {steps: 8});
+            await page.mouse.move(x + 5, y);
+            await expect.poll(width).toBeGreaterThan(initialWidth);
+            await page.mouse.move(x + 106, y);
             await expect
                 .poll(async () => (await positions()).text.y)
                 .toBeGreaterThan(initial.text.y);
@@ -742,6 +744,7 @@ for (const engine of ['legacy', 'gridstack'] as const) {
             await page.mouse.move(x + 40, y);
             await expect.poll(width).toBeLessThan(initialWidth + 90);
             await page.mouse.move(x, y);
+            await expect.poll(width).toBe(initialWidth);
             await expect.poll(positions).toEqual(initial);
         } finally {
             await page.mouse.up();
