@@ -403,16 +403,20 @@ for (const engine of ['legacy', 'gridstack']) {
         const southeast = checked(
             await page.locator('[data-qa="custom-resize"]').last().boundingBox(),
         );
-        await page.mouse.move(
-            southeast.x + southeast.width / 2,
-            southeast.y + southeast.height / 2,
-        );
+        const southeastX = southeast.x + southeast.width / 2;
+        const southeastY = southeast.y + southeast.height / 2;
+        const southeastWidget = page.locator('[data-widget-id]').last();
+        const southeastWidth = checked(await southeastWidget.boundingBox()).width;
+        await page.mouse.move(southeastX, southeastY);
         await page.mouse.down();
-        await page.mouse.move(
-            southeast.x + southeast.width / 2 + 20,
-            southeast.y + southeast.height / 2 + 20,
-            {steps: 1},
-        );
+        await page.mouse.move(southeastX + 5, southeastY + 5);
+        await expect
+            .poll(async () => checked(await southeastWidget.boundingBox()).width)
+            .toBe(southeastWidth + 5);
+        await page.mouse.move(southeastX + 20, southeastY + 20, {steps: 1});
+        await expect
+            .poll(async () => checked(await southeastWidget.boundingBox()).width)
+            .toBe(southeastWidth + 20);
         await page.mouse.up();
         await expect(page.locator('[data-qa="event-count"]')).toHaveText('Events: 1');
         const initial = JSON.parse(checked(before)) as Config;
