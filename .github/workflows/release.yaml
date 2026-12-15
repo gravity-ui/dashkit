@@ -12,7 +12,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: gravity-ui/release-action@c4310a5f3e1977da056434c3b378db585885ff09 # Supports cache: false.
+      - uses: gravity-ui/release-action@v2
         with:
           github-token: ${{ secrets.GRAVITY_UI_BOT_GITHUB_TOKEN }}
           node-version: 24
