@@ -1,5 +1,12 @@
 # Changelog
 
+## [11.0.1](https://github.com/gravity-ui/dashkit/compare/v11.0.0...v11.0.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* publish DashKit v11 through release.yaml & configure trusted publishing ([#354](https://github.com/gravity-ui/dashkit/issues/354)) ([9f04dde](https://github.com/gravity-ui/dashkit/commit/9f04dde4a95695e7882b3615ba4156c5d870bdab))
+
 ## [11.0.0](https://github.com/gravity-ui/dashkit/compare/v10.5.2...v11.0.0) (2026-11-17)
 
 
