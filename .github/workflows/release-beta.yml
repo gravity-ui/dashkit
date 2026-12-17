@@ -1,6 +1,4 @@
-# Build and publish -beta tag for @gravity-ui/dashkit
-# Runs manually in Actions tabs in github
-# Runs on any branch except main
+# Manually publish a beta release of @gravity-ui/dashkit from an allowed branch.
 
 name: Release beta version
 
@@ -10,39 +8,38 @@ on:
       version:
         type: string
         required: false
-        description: 'If your build failed and the version is already exists you can set version of package manually, e.g. 3.0.0-beta.0. Use the prefix `beta` otherwise you will get error.'
+        description: 'Unused beta version, for example 11.0.2-beta.0. Leave empty to compute it from package.json.'
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: npm-publish-beta
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - run: |
-          if [ "${{ github.event.inputs.version }}" != "" ]; then
-            if [[ "${{ github.event.inputs.version }}" != *"beta"* ]]; then
-               echo "version set incorrectly! Check that is contains beta in it's name"
-              exit 1
-            fi
-          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: '.nvmrc'
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
         shell: bash
       - run: npm test
         shell: bash
-      - name: Bump and commit version
+      - name: Set beta version
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        shell: bash
         run: |
-          echo ${{ github.event.inputs.version }}
-
-          if [ "${{ github.event.inputs.version }}" == "" ]; then
+          if [[ -z "$BETA_VERSION" ]]; then
             npm version prerelease --preid=beta --git-tag-version=false
+          elif [[ "$BETA_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.(0|[1-9][0-9]*)$ ]]; then
+            npm version "$BETA_VERSION" --git-tag-version=false
           else
-            npm version ${{ github.event.inputs.version }} --git-tag-version=false
+            echo 'Expected a beta version such as 11.0.2-beta.0.' >&2
+            exit 1
           fi
       - name: Publish version
         run: npm publish --tag beta --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GRAVITY_UI_BOT_NPM_TOKEN }}
         shell: bash
